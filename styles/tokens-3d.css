@@ -48,3 +48,7 @@
 .t3d-toolbar .t3d-bone-tools { display: contents; }
 .t3d-toolbar .t3d-bone-tools[hidden] { display: none; }
 .t3d-canvas-host canvas { touch-action: none; }
+.t3d-rig .t3d-buttons { flex-wrap: wrap; }
+.t3d-rig .t3d-buttons button { flex: 1 1 45%; }
+.t3d-rig-steps .t3d-del { margin-left: 6px; padding: 0 4px; opacity: 0.7; cursor: pointer; color: #ff7a7a; }
+.t3d-rig-steps .t3d-del:hover { opacity: 1; }

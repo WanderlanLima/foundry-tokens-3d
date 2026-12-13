@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.2 — 2026-12-13
+- Criar esqueleto: **apagar pontos marcados**.
+  - Lixeira ao lado de cada ponto na lista.
+  - Botão **Apagar** (ou tecla Delete): apaga o ponto selecionado, ou o do item destacado na lista.
+  - Tocar num ponto espelhado (lado direito automático) seleciona o ponto do lado esquerdo que o gera.
+- Depois de marcar o último passo, o Studio volta a pedir os pontos que ficaram vazios.
+
 ## 1.3.1 — 2026-12-13
 - Studio: botão **Arrastar tela** (atalho H) trava a rotação da câmera. Arrastar (mouse ou um dedo) só desloca a vista e a pinça/roda dá zoom.
   Liga sozinho ao entrar em "Criar esqueleto", para marcar pontos com precisão; toque de novo para voltar a girar.

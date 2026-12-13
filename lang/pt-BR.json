@@ -129,7 +129,7 @@
         "NotOptional": "Este ponto é obrigatório.",
         "NeedTwo": "Marque pelo menos 2 pontos.",
         "Missing": "Falta marcar: {name}",
-        "Adjusting": "Arraste as setas para ajustar o ponto. Clique no fundo para terminar.",
+        "Adjusting": "Arraste as setas para ajustar o ponto, ou toque em Apagar para removê-lo. Toque no fundo para terminar.",
         "Building": "Gerando esqueleto e calculando pesos…",
         "Failed": "Não foi possível gerar o esqueleto (veja o console).",
         "DoneTitle": "Esqueleto criado",
@@ -160,7 +160,10 @@
           "backPaw": "Pata traseira",
           "tailBase": "Base da cauda",
           "tailTip": "Ponta da cauda"
-        }
+        },
+        "Delete": "Apagar",
+        "DeleteTip": "Apagar este ponto (tecla Delete)",
+        "DeleteNothing": "Selecione um ponto (toque nele) ou um item da lista para apagar."
       },
       "Pan": "Arrastar tela",
       "PanTip": "Trava a rotação da câmera: arrastar só desloca a vista e a pinça/roda dá zoom (H)",

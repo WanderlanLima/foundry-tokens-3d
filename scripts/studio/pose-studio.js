@@ -30,6 +30,9 @@ function fileLabel(path) {
   try { return decodeURIComponent(name); } catch { return name; }
 }
 
+/** Botão de lixeira de um ponto na lista de passos. */
+const trash = key => ` <a class="t3d-del" data-del="${key}" data-tooltip="${game.i18n.localize("TOKENS3D.Studio.Rig.DeleteTip")}"><i class="fas fa-trash"></i></a>`;
+
 export class PoseStudio extends ApplicationV2 {
   /**
    * @param {object} options
@@ -107,6 +110,7 @@ export class PoseStudio extends ApplicationV2 {
           <ol class="t3d-rig-steps"></ol>
           <div class="t3d-row t3d-buttons">
             <button type="button" data-action-t3d="rig-back"><i class="fas fa-arrow-left"></i> ${t("Rig.Back")}</button>
+            <button type="button" data-action-t3d="rig-delete" data-tooltip="${t("Rig.DeleteTip")}"><i class="fas fa-trash"></i> ${t("Rig.Delete")}</button>
             <button type="button" data-action-t3d="rig-skip"><i class="fas fa-forward"></i> ${t("Rig.Skip")}</button>
             <button type="button" data-action-t3d="rig-reset"><i class="fas fa-rotate"></i> ${t("Rig.Reset")}</button>
           </div>
@@ -507,6 +511,8 @@ export class PoseStudio extends ApplicationV2 {
     this.root.querySelector(".t3d-rig-template").addEventListener("change", () => this._rigReset());
     this.root.querySelector(".t3d-rig-mirror").addEventListener("change", () => this._rigReset(true));
     this.root.querySelector(".t3d-rig-steps").addEventListener("click", ev => {
+      const del = ev.target.closest("[data-del]");
+      if ( del ) { ev.preventDefault(); ev.stopPropagation(); return this._rigDelete(del.dataset.del); }
       const li = ev.target.closest("li[data-index]");
       if ( li ) { this.rig.index = Number(li.dataset.index); this._renderRigSteps(); }
     });
@@ -518,6 +524,7 @@ export class PoseStudio extends ApplicationV2 {
       else if ( ev.key.toLowerCase() === "h" ) this._setCameraPan(!this.cameraPan);
       else if ( ev.key.toLowerCase() === "r" ) this._setMode("rotate");
       else if ( ev.key.toLowerCase() === "g" && !this.root.querySelector('[data-action-t3d="translate"]').disabled ) this._setMode("translate");
+      else if ( this.rigMode && (ev.key === "Delete" || ev.key === "Backspace") ) { ev.preventDefault(); this._rigDelete(); }
       else if ( ev.key === "Escape" && this.selected ) { ev.stopPropagation(); this.select(null); }
     });
     this.element.tabIndex = -1;
@@ -542,6 +549,7 @@ export class PoseStudio extends ApplicationV2 {
       case "view-side": return this._frame("side");
       case "rig-mode": return this._enterRigMode();
       case "rig-back": return this._rigBack();
+      case "rig-delete": return this._rigDelete();
       case "rig-skip": return this._rigAdvance(true);
       case "rig-reset": return this._rigReset();
       case "rig-cancel": return this._exitRigMode();
@@ -691,8 +699,14 @@ export class PoseStudio extends ApplicationV2 {
       if ( cur && !cur.optional ) return ui.notifications.warn(t("Rig.NotOptional"));
       if ( cur ) this.rig.points[cur.key] = null;
     }
+    // Próximo passo vazio para frente; se não houver, volta ao início (pontos apagados antes).
+    const empty = j => this.rig.points[steps[j].key] === undefined;
     let i = fromStart ? 0 : this.rig.index + 1;
-    while ( i < steps.length && this.rig.points[steps[i].key] !== undefined ) i++;
+    while ( i < steps.length && !empty(i) ) i++;
+    if ( i >= steps.length ) {
+      i = 0;
+      while ( i < steps.length && !empty(i) ) i++;
+    }
     this.rig.index = Math.min(i, steps.length);
     this._renderRigSteps();
   }
@@ -711,6 +725,31 @@ export class PoseStudio extends ApplicationV2 {
     this._renderRigSteps();
   }
 
+  /**
+   * Apaga um ponto marcado. Sem chave: apaga o ponto selecionado (sendo ajustado)
+   * ou, se não houver, o do passo destacado na lista. O passo volta a ser o próximo a marcar.
+   */
+  _rigDelete(key) {
+    key ??= this._editingKey;
+    if ( !key ) {
+      const step = this.rig.steps[this.rig.index];
+      if ( step && this.rig.points[step.key] !== undefined ) key = step.key;
+    }
+    if ( !key ) return ui.notifications.info(t("Rig.DeleteNothing"));
+    // Ponto espelhado (lado direito automático): apagar o esquerdo que o gera.
+    if ( this.rig.mirror && key.endsWith("_R") && this.rig.points[key] === undefined ) key = key.slice(0, -2) + "_L";
+
+    if ( key.startsWith("chain:") ) {
+      this.rig.chain.splice(Number(key.slice(6)), 1);
+    } else {
+      delete this.rig.points[key];
+      const idx = this.rig.steps.findIndex(s => s.key === key);
+      if ( idx >= 0 ) this.rig.index = idx;
+    }
+    if ( this._editingKey ) { this._editingKey = null; this.gizmo.detach(); }
+    this._renderRigSteps();
+  }
+
   _stepLabel(step) {
     const name = t(`Rig.Points.${step.id}`);
     return step.side ? `${name} (${t(step.side === "L" ? "Rig.Left" : "Rig.Right")})` : name;
@@ -722,12 +761,12 @@ export class PoseStudio extends ApplicationV2 {
     const list = this.root.querySelector(".t3d-rig-steps");
     const current = this.root.querySelector(".t3d-rig-current");
     if ( free ) {
-      list.innerHTML = this.rig.chain.map((_, i) => `<li class="done">${t("Rig.ChainPoint", { n: i + 1 })}</li>`).join("");
+      list.innerHTML = this.rig.chain.map((_, i) => `<li class="done" data-chain="${i}">${t("Rig.ChainPoint", { n: i + 1 })}${trash(`chain:${i}`)}</li>`).join("");
       current.innerHTML = t("Rig.ChainCurrent", { n: this.rig.chain.length + 1 });
     } else {
       list.innerHTML = steps.map((s, i) => {
         const state = points[s.key] === null ? "skipped" : (points[s.key] ? "done" : "");
-        return `<li data-index="${i}" class="${state} ${i === index ? "current" : ""}">${this._stepLabel(s)}${s.optional ? ` <em>(${t("Rig.Optional")})</em>` : ""}</li>`;
+        return `<li data-index="${i}" class="${state} ${i === index ? "current" : ""}">${this._stepLabel(s)}${s.optional ? ` <em>(${t("Rig.Optional")})</em>` : ""}${points[s.key] ? trash(s.key) : ""}</li>`;
       }).join("");
       current.innerHTML = index < steps.length
         ? t("Rig.ClickOn", { name: `<b>${this._stepLabel(steps[index])}</b>` })
@@ -808,8 +847,15 @@ export class PoseStudio extends ApplicationV2 {
 
   _onRigClick(ray) {
     // Clique num marcador: ajustar a posição com o gizmo.
-    const markers = this.rigGroup.children.filter(c => c.isMesh && c.userData.editable);
-    const hit = ray.intersectObjects(markers, false)[0];
+    this.rigGroup.updateMatrixWorld(true); // marcadores recém-criados ainda sem matriz
+    const markers = this.rigGroup.children.filter(c => c.isMesh && c.userData.rigKey);
+    let hit = ray.intersectObjects(markers, false)[0];
+    if ( hit && !hit.object.userData.editable ) {
+      // Ponto espelhado: seleciona o ponto do lado esquerdo que o gera.
+      const src = hit.object.userData.rigKey.replace(/_R$/, "_L");
+      const m = markers.find(c => c.userData.rigKey === src);
+      hit = m ? { object: m } : null;
+    }
     if ( hit ) {
       this._editingKey = hit.object.userData.rigKey;
       this.gizmo.setMode("translate");

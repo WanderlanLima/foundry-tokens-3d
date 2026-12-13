@@ -77,7 +77,7 @@ Se o modelo não tiver esqueleto, o Studio mostra o botão **Criar esqueleto** n
 2. A câmera fica travada (**Arrastar tela**): arraste para deslocar e use a pinça/roda para aproximar. Na vista de **Frente**, clique no centro de cada junta pedida no painel (quadril, peito, pescoço, topo da cabeça, ombro, cotovelo, punho, quadril da perna, joelho, tornozelo).
    O ponto vai para dentro do corpo. "Esquerdo" é o lado esquerdo do personagem, que aparece à **direita** na vista de frente.
    Com **Espelhar** ligado, você marca só o lado esquerdo e o direito é criado sozinho.
-3. Para ajustar um ponto, clique nele e arraste as setas. Para refazer, clique no item da lista.
+3. Para ajustar um ponto, clique nele e arraste as setas. Para apagar, use a lixeira ao lado do ponto na lista ou selecione o ponto e toque em **Apagar** (tecla Delete). Para refazer, clique no item da lista.
 4. Clique em **Gerar esqueleto**, gire alguns ossos para testar e depois em **Salvar modelo com esqueleto**.
    O módulo grava `<nome>-rig.glb` na mesma pasta e o token passa a usar esse arquivo.
 
