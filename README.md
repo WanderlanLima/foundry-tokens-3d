@@ -62,7 +62,8 @@ Para modelos com esqueleto (GLB/FBX com *rig*, como os da Mixamo):
 4. Se quiser, em **Partir de**, escolha uma animação e um instante para começar dele.
 5. Clique em **Salvar e usar**. A pose passa a substituir a animação parada do token.
 
-Atalhos: **R** girar, **G** mover, **Ctrl+Z** desfazer, **Esc** soltar o osso.
+Atalhos: **R** girar, **G** mover, **H** arrastar tela (trava a rotação da câmera), **Ctrl+Z** desfazer, **Esc** soltar o osso.
+No tablet: com **Arrastar tela** ligado, um dedo desloca a vista e a pinça dá zoom.
 Cada token pode ter várias poses com nome; troque no campo **Pose** da configuração.
 **Exportar .glb** salva uma cópia do modelo já posado ao lado do arquivo original (exige permissão para enviar arquivos).
 
@@ -73,7 +74,7 @@ Cada token pode ter várias poses com nome; troque no campo **Pose** da configur
 Se o modelo não tiver esqueleto, o Studio mostra o botão **Criar esqueleto** na barra de cima.
 
 1. Escolha o molde: **Humanoide**, **Quadrúpede** ou **Corrente livre** (cauda, cobra, tentáculo).
-2. Na vista de **Frente**, clique no centro de cada junta pedida no painel (quadril, peito, pescoço, topo da cabeça, ombro, cotovelo, punho, quadril da perna, joelho, tornozelo).
+2. A câmera fica travada (**Arrastar tela**): arraste para deslocar e use a pinça/roda para aproximar. Na vista de **Frente**, clique no centro de cada junta pedida no painel (quadril, peito, pescoço, topo da cabeça, ombro, cotovelo, punho, quadril da perna, joelho, tornozelo).
    O ponto vai para dentro do corpo. "Esquerdo" é o lado esquerdo do personagem, que aparece à **direita** na vista de frente.
    Com **Espelhar** ligado, você marca só o lado esquerdo e o direito é criado sozinho.
 3. Para ajustar um ponto, clique nele e arraste as setas. Para refazer, clique no item da lista.

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.1 — 2026-12-13
+- Studio: botão **Arrastar tela** (atalho H) trava a rotação da câmera. Arrastar (mouse ou um dedo) só desloca a vista e a pinça/roda dá zoom.
+  Liga sozinho ao entrar em "Criar esqueleto", para marcar pontos com precisão; toque de novo para voltar a girar.
+- Botões de aproximar e afastar; o zoom vai na direção do cursor/dedos.
+- Em "Criar esqueleto", os botões de girar/mover osso ficam ocultos (não se aplicam ali).
+- Tablet/celular: pinça e arrastes não marcam pontos por engano; toque tem tolerância maior.
+- Nomes de arquivo com espaços (%20) aparecem certos no título e na exportação.
+
 ## 1.3.0 — 2026-12-13
 - **Criar esqueleto clicando no modelo** (no Studio, para modelos sem esqueleto: STL, OBJ, GLB estáticos).
   - Moldes: humanoide (10 cliques), quadrúpede (11 + cauda opcional) e corrente livre (cauda, cobra, tentáculo).

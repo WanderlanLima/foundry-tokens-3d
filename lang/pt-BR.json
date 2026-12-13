@@ -161,7 +161,12 @@
           "tailBase": "Base da cauda",
           "tailTip": "Ponta da cauda"
         }
-      }
+      },
+      "Pan": "Arrastar tela",
+      "PanTip": "Trava a rotação da câmera: arrastar só desloca a vista e a pinça/roda dá zoom (H)",
+      "ZoomIn": "Aproximar",
+      "ZoomOut": "Afastar",
+      "PanOnInfo": "Câmera travada: arraste para deslocar a vista e use a pinça para zoom. Toque em \"Arrastar tela\" para voltar a girar."
     }
   }
 }

@@ -45,3 +45,6 @@
 .t3d-rig-steps li.current { background: rgba(255, 140, 0, 0.35); font-weight: bold; }
 .t3d-rig-done { border: 1px solid #6fd27c; border-radius: 4px; padding: 6px; }
 .t3d-rig-done button { width: 100%; line-height: 28px; }
+.t3d-toolbar .t3d-bone-tools { display: contents; }
+.t3d-toolbar .t3d-bone-tools[hidden] { display: none; }
+.t3d-canvas-host canvas { touch-action: none; }

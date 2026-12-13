@@ -161,7 +161,12 @@
           "tailBase": "Tail base",
           "tailTip": "Tail tip"
         }
-      }
+      },
+      "Pan": "Pan view",
+      "PanTip": "Locks camera rotation: dragging only pans the view, pinch/scroll zooms (H)",
+      "ZoomIn": "Zoom in",
+      "ZoomOut": "Zoom out",
+      "PanOnInfo": "Camera locked: drag to pan and pinch to zoom. Tap \"Pan view\" to rotate again."
     }
   }
 }

@@ -24,6 +24,12 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
 }[c]));
 
+/** Nome legível do arquivo (sem %20 e outros códigos de URL). */
+function fileLabel(path) {
+  const name = String(path ?? "").split("/").pop() ?? "";
+  try { return decodeURIComponent(name); } catch { return name; }
+}
+
 export class PoseStudio extends ApplicationV2 {
   /**
    * @param {object} options
@@ -54,8 +60,7 @@ export class PoseStudio extends ApplicationV2 {
   };
 
   get title() {
-    const file = this.modelPath?.split("/").pop() ?? "";
-    return `${t("Title")} — ${file}`;
+    return `${t("Title")} — ${fileLabel(this.modelPath)}`;
   }
 
   /* -------------------------------------------- */
@@ -67,8 +72,14 @@ export class PoseStudio extends ApplicationV2 {
     <div class="t3d-studio">
       <div class="t3d-viewport">
         <div class="t3d-toolbar">
-          <button type="button" data-action-t3d="rotate" class="active" data-tooltip="${t("RotateTip")}"><i class="fas fa-rotate"></i> ${t("Rotate")}</button>
-          <button type="button" data-action-t3d="translate" data-tooltip="${t("MoveTip")}"><i class="fas fa-arrows-up-down-left-right"></i> ${t("Move")}</button>
+          <span class="t3d-bone-tools">
+            <button type="button" data-action-t3d="rotate" class="active" data-tooltip="${t("RotateTip")}"><i class="fas fa-rotate"></i> ${t("Rotate")}</button>
+            <button type="button" data-action-t3d="translate" data-tooltip="${t("MoveTip")}"><i class="fas fa-arrows-up-down-left-right"></i> ${t("Move")}</button>
+            <span class="sep"></span>
+          </span>
+          <button type="button" data-action-t3d="cam-pan" data-tooltip="${t("PanTip")}"><i class="fas fa-hand"></i> ${t("Pan")}</button>
+          <button type="button" data-action-t3d="zoom-in" data-tooltip="${t("ZoomIn")}"><i class="fas fa-magnifying-glass-plus"></i></button>
+          <button type="button" data-action-t3d="zoom-out" data-tooltip="${t("ZoomOut")}"><i class="fas fa-magnifying-glass-minus"></i></button>
           <span class="sep"></span>
           <button type="button" data-action-t3d="toggle-bones" class="active"><i class="fas fa-bone"></i> ${t("ShowBones")}</button>
           <button type="button" data-action-t3d="undo" data-tooltip="Ctrl+Z"><i class="fas fa-rotate-left"></i> ${t("Undo")}</button>
@@ -205,6 +216,8 @@ export class PoseStudio extends ApplicationV2 {
     this.camera = new THREE.PerspectiveCamera(35, 1, 0.01, 100);
     this.orbit = new OrbitControls(this.camera, renderer.domElement);
     this.orbit.enableDamping = true;
+    this.orbit.zoomToCursor = true; // zoom (roda ou pinça) aproxima de onde o cursor/dedos estão
+    this._setCameraPan(false);
 
     const { object, animations } = await instantiateModel(this.modelPath);
     if ( this._closed ) return;
@@ -249,6 +262,7 @@ export class PoseStudio extends ApplicationV2 {
 
     renderer.domElement.addEventListener("pointerdown", ev => this._onPointerDown(ev));
     renderer.domElement.addEventListener("pointerup", ev => this._onPointerUp(ev));
+    renderer.domElement.addEventListener("pointercancel", ev => { this._pointers?.delete(ev.pointerId); this._down = null; });
     this._loop = this._loop.bind(this);
     requestAnimationFrame(this._loop);
   }
@@ -282,6 +296,32 @@ export class PoseStudio extends ApplicationV2 {
       this.handles.add(m);
     }
     this._fillBoneList();
+  }
+
+  /**
+   * Liga/desliga o modo "Arrastar tela": a câmera não gira, arrastar (mouse ou um dedo)
+   * só desloca a vista em 2D, e a roda/pinça dá zoom. Ideal para marcar pontos com precisão.
+   */
+  _setCameraPan(on) {
+    this.cameraPan = !!on;
+    const o = this.orbit;
+    if ( !o ) return;
+    o.enableRotate = !on;
+    o.mouseButtons = on
+      ? { LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN }
+      : { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.PAN };
+    o.touches = on
+      ? { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_PAN }
+      : { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+    this.root?.querySelector('[data-action-t3d="cam-pan"]')?.classList.toggle("active", this.cameraPan);
+  }
+
+  /** Aproxima (<1) ou afasta (>1) a câmera do alvo. */
+  _zoom(factor) {
+    const offset = this.camera.position.clone().sub(this.orbit.target);
+    const len = THREE.MathUtils.clamp(offset.length() * factor, 0.05, 50);
+    this.camera.position.copy(this.orbit.target).add(offset.setLength(len));
+    this.orbit.update();
   }
 
   _resize() {
@@ -323,15 +363,26 @@ export class PoseStudio extends ApplicationV2 {
   /* -------------------------------------------- */
 
   _onPointerDown(ev) {
-    this._down = { x: ev.clientX, y: ev.clientY };
+    this._pointers ??= new Set();
+    this._pointers.add(ev.pointerId);
+    // Dois dedos (pinça) nunca contam como toque de seleção.
+    if ( this._pointers.size > 1 ) this._multiTouch = true;
+    this._down = { x: ev.clientX, y: ev.clientY, id: ev.pointerId };
   }
 
   _onPointerUp(ev) {
-    // Clique (sem arrastar) seleciona; arrastar gira a câmera.
-    if ( !this._down || this.gizmo.dragging ) return;
+    this._pointers?.delete(ev.pointerId);
+    if ( this._multiTouch ) {
+      if ( !this._pointers?.size ) this._multiTouch = false;
+      this._down = null;
+      return;
+    }
+    // Clique/toque (sem arrastar) seleciona; arrastar move a câmera.
+    if ( !this._down || this._down.id !== ev.pointerId || this.gizmo.dragging ) return;
     const moved = Math.hypot(ev.clientX - this._down.x, ev.clientY - this._down.y);
     this._down = null;
-    if ( moved > 4 || ev.button !== 0 ) return;
+    const tolerance = ev.pointerType === "touch" ? 10 : 4;
+    if ( moved > tolerance || ev.button !== 0 ) return;
     if ( this.gizmo.axis ) return; // clique no próprio gizmo
 
     const rect = this.renderer.domElement.getBoundingClientRect();
@@ -464,6 +515,7 @@ export class PoseStudio extends ApplicationV2 {
     this.element.addEventListener("keydown", ev => {
       if ( ev.target.matches("input[type=text], input[type=search], input[type=number]") ) return;
       if ( (ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z" ) { ev.preventDefault(); this.undo(); }
+      else if ( ev.key.toLowerCase() === "h" ) this._setCameraPan(!this.cameraPan);
       else if ( ev.key.toLowerCase() === "r" ) this._setMode("rotate");
       else if ( ev.key.toLowerCase() === "g" && !this.root.querySelector('[data-action-t3d="translate"]').disabled ) this._setMode("translate");
       else if ( ev.key === "Escape" && this.selected ) { ev.stopPropagation(); this.select(null); }
@@ -483,6 +535,9 @@ export class PoseStudio extends ApplicationV2 {
       }
       case "undo": return this.undo();
       case "frame": return this._frame();
+      case "cam-pan": return this._setCameraPan(!this.cameraPan);
+      case "zoom-in": return this._zoom(0.7);
+      case "zoom-out": return this._zoom(1 / 0.7);
       case "view-front": return this._frame("front");
       case "view-side": return this._frame("side");
       case "rig-mode": return this._enterRigMode();
@@ -597,6 +652,10 @@ export class PoseStudio extends ApplicationV2 {
     this.root.querySelector(".t3d-rig-btn").classList.add("active");
     this._rigReset();
     this._frame("front");
+    this.root.querySelector(".t3d-bone-tools").hidden = true;
+    this._panBeforeRig = this.cameraPan;
+    this._setCameraPan(true); // marcar pontos é mais fácil com a câmera travada
+    ui.notifications.info(t("PanOnInfo"));
   }
 
   _exitRigMode() {
@@ -609,6 +668,8 @@ export class PoseStudio extends ApplicationV2 {
     this.root.querySelector(".t3d-rig").hidden = true;
     this.root.querySelector(".t3d-pose-ui").hidden = false;
     this.root.querySelector(".t3d-rig-btn").classList.remove("active");
+    this.root.querySelector(".t3d-bone-tools").hidden = false;
+    this._setCameraPan(this._panBeforeRig ?? false);
     this._setStatus(this.bones.size ? t("Hint") : t("NoSkeleton"));
   }
 
@@ -915,8 +976,10 @@ export class PoseStudio extends ApplicationV2 {
     const slug = String(suffix ?? poseName).normalize("NFD").replace(/[̀-ͯ]/g, "")
       .replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase() || "pose";
     const parts = this.modelPath.split("/");
-    const file = parts.pop().replace(/\.[^.]+$/, "");
-    const dir = parts.join("/") || ".";
+    const file = fileLabel(parts.pop()).replace(/\.[^.]+$/, "")
+      .normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9_-]+/g, "_");
+    // O caminho pode vir com %20 etc.; o envio precisa da pasta "de verdade".
+    const dir = parts.map(fileLabel).join("/") || ".";
     const fileName = `${file}-${slug}.glb`;
 
     this._setStatus(t("Exporting"));
