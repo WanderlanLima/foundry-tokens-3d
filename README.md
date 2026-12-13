@@ -92,8 +92,8 @@ tools/three-entry.js Entrada do bundle do three.js
 ```
 
 - Atualizar o three.js: `npm install && npm run build:three`.
-- **Publicar versão nova:** suba `version` no `module.json`, anote no `CHANGELOG.md` e envie uma tag `vX.Y.Z` (`git tag v1.1.0 && git push origin v1.1.0`).
-  A action `Release` cria a release com `module.zip` e `module.json` sozinha, e o Foundry avisa a atualização.
+- **Publicar versão nova:** suba `version` no `module.json`, anote no `CHANGELOG.md` e envie para a `main`.
+  A action `Release` cria a tag e a release com `module.zip` e `module.json` sozinha, e o Foundry avisa a atualização.
 
 ## 📄 Licença
 

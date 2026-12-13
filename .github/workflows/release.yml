@@ -1,10 +1,12 @@
 name: Release
 
-# Envie uma tag vX.Y.Z (ex.: git tag v1.1.0 && git push origin v1.1.0).
-# A action ajusta o module.json, gera o module.zip e cria a release com os dois anexos.
+# Sempre que a "version" do module.json mudar na main, a action cria a tag vX.Y.Z,
+# gera o module.zip e publica a release com module.zip e module.json anexados.
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
+    paths: ["module.json", ".github/workflows/release.yml"]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -14,26 +16,37 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Ajusta versão e download no manifesto
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          jq --arg v "$VERSION" \
-             --arg d "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/module.zip" \
-             '.version=$v | .download=$d' module.json > tmp.json && mv tmp.json module.json
-      - name: Empacota
-        run: zip -r module.zip module.json scripts lang styles README.md LICENSE CHANGELOG.md
-      - name: Notas da versão
-        run: |
-          VERSION="${GITHUB_REF_NAME#v}"
-          awk -v v="## $VERSION" 'index($0,v)==1{f=1;next} /^## /{f=0} f' CHANGELOG.md > notes.md
-          printf '\n**Manifesto para instalar no Foundry:**\n```\nhttps://github.com/%s/releases/latest/download/module.json\n```\n' "$GITHUB_REPOSITORY" >> notes.md
-      - name: Cria a release
+      - name: Lê a versão
+        id: v
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" module.zip module.json --clobber
-          else
-            gh release create "$GITHUB_REF_NAME" module.zip module.json \
-              --title "Tokens 3D $GITHUB_REF_NAME" --notes-file notes.md --latest
-          fi
+          TAG="v$(jq -r .version module.json)"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if gh release view "$TAG" >/dev/null 2>&1; then echo "exists=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Ajusta versão e download no manifesto
+        if: steps.v.outputs.exists != 'true'
+        env: { TAG: "${{ steps.v.outputs.tag }}" }
+        run: |
+          VERSION="${TAG#v}"
+          jq --arg v "$VERSION" \
+             --arg d "https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/module.zip" \
+             '.version=$v | .download=$d' module.json > tmp.json && mv tmp.json module.json
+      - name: Empacota
+        if: steps.v.outputs.exists != 'true'
+        run: zip -r module.zip module.json scripts lang styles README.md LICENSE CHANGELOG.md
+      - name: Notas da versão
+        if: steps.v.outputs.exists != 'true'
+        env: { TAG: "${{ steps.v.outputs.tag }}" }
+        run: |
+          VERSION="${TAG#v}"
+          awk -v v="## $VERSION" 'index($0,v)==1{f=1;next} /^## /{f=0} f' CHANGELOG.md > notes.md
+          printf '\n**Manifesto para instalar no Foundry:**\n```\nhttps://github.com/%s/releases/latest/download/module.json\n```\n' "$GITHUB_REPOSITORY" >> notes.md
+      - name: Cria a release
+        if: steps.v.outputs.exists != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.v.outputs.tag }}
+        run: |
+          gh release create "$TAG" module.zip module.json \
+            --target "$GITHUB_SHA" --title "Tokens 3D $TAG" --notes-file notes.md --latest
