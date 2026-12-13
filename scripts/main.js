@@ -1,9 +1,9 @@
 /**
- * Tokens 3D — usa modelos .glb/.gltf/.fbx/.obj/.stl como tokens no Foundry VTT.
+ * Tokens 3D — usa modelos .glb/.gltf/.fbx/.obj/.stl como tokens e tiles no Foundry VTT.
  */
 import { MODULE_ID, registerSettings } from "./settings.js";
 import { TokenModelManager } from "./token-renderer.js";
-import { injectTokenConfig } from "./config-ui.js";
+import { injectTokenConfig, injectTileConfig } from "./config-ui.js";
 import { clearModelCache, listAnimations, loadModel } from "./model-cache.js";
 
 const manager = new TokenModelManager();
@@ -19,24 +19,28 @@ Hooks.once("init", () => {
     reload() {
       manager.releaseAll();
       clearModelCache();
-      for ( const t of canvas.tokens?.placeables ?? [] ) t.renderFlags.set({ redraw: true });
+      const all = [...(canvas.tokens?.placeables ?? []), ...(canvas.tiles?.placeables ?? [])];
+      for ( const p of all ) p.renderFlags.set({ redraw: true });
     }
   };
 });
 
-/* Ciclo de vida dos tokens no canvas */
-Hooks.on("drawToken", token => { manager.sync(token); });
-Hooks.on("refreshToken", (token, flags) => manager.onRefresh(token, flags));
-Hooks.on("destroyToken", token => manager.release(token));
-Hooks.on("canvasTearDown", () => manager.releaseAll());
+/* Ciclo de vida de tokens e tiles no canvas */
+for ( const kind of ["Token", "Tile"] ) {
+  Hooks.on(`draw${kind}`, obj => { manager.sync(obj); });
+  Hooks.on(`refresh${kind}`, (obj, flags) => manager.onRefresh(obj, flags));
+  Hooks.on(`destroy${kind}`, obj => manager.release(obj));
 
-/* Mudanças nas opções 3D, tamanho ou imagem: redesenha o token */
-Hooks.on("updateToken", (doc, changes) => {
-  const touched = JSON.stringify(changes.flags ?? {}).includes(MODULE_ID)
-    || ("width" in changes) || ("height" in changes);
-  if ( touched && doc.object ) doc.object.renderFlags.set({ redraw: true });
-});
+  /* Mudanças nas opções 3D ou no tamanho: redesenha */
+  Hooks.on(`update${kind}`, (doc, changes) => {
+    const touched = JSON.stringify(changes.flags ?? {}).includes(MODULE_ID)
+      || ("width" in changes) || ("height" in changes);
+    if ( touched && doc.object ) doc.object.renderFlags.set({ redraw: true });
+  });
+}
+Hooks.on("canvasTearDown", () => manager.releaseAll());
 
 /* Interface de configuração */
 Hooks.on("renderTokenConfig", injectTokenConfig);
 Hooks.on("renderPrototypeTokenConfig", injectTokenConfig);
+Hooks.on("renderTileConfig", injectTileConfig);

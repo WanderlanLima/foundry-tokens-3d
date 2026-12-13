@@ -1,6 +1,6 @@
 /**
  * Renderiza modelos 3D com three.js e entrega o resultado como textura PIXI
- * para o mesh do token. Um único contexto WebGL é compartilhado entre todos
+ * para o mesh de tokens e tiles. Um único contexto WebGL é compartilhado entre todos
  * os tokens; cada token tem a própria cena, câmera e canvas 2D de saída.
  */
 import { THREE } from "./vendor/three-bundle.js";
@@ -29,10 +29,24 @@ function shadowTexture() {
 
 /* -------------------------------------------- */
 
-class TokenModel {
+/** Tamanho do objeto em quadrados do grid e proporção largura/altura. */
+function placeableSize(placeable) {
+  const doc = placeable.document;
+  if ( doc.documentName === "Tile" ) {
+    const grid = canvas?.grid?.size || canvas?.dimensions?.size || 100;
+    const w = Math.max(Math.abs(doc.width) || grid, 1);
+    const h = Math.max(Math.abs(doc.height) || grid, 1);
+    return { units: Math.max(w, h) / grid, aspect: w / h };
+  }
+  const w = doc.width || 1, h = doc.height || 1;
+  return { units: Math.max(w, h), aspect: w / h };
+}
+
+class PlaceableModel {
   constructor(manager, token, options) {
     this.manager = manager;
-    this.token = token;
+    this.token = token;      // Token ou Tile
+    this.isTile = token.document?.documentName === "Tile";
     this.options = options;
     this.path = options.model;
     this.ready = false;
@@ -96,9 +110,16 @@ class TokenModel {
     const scale = options.scale || 1;
     this.pivot.scale.setScalar(scale); // o modelo em si já carrega a escala de normalização
 
-    const size = Math.max(this.token.document.width || 1, this.token.document.height || 1);
-    const res = Math.min(Math.round(getSetting("resolution") * Math.min(Math.max(size, 1), 2)), 2048);
-    if ( this.canvas.width !== res ) this.canvas.width = this.canvas.height = res;
+    // Resolução proporcional ao tamanho (até 4x para tiles grandes), lado maior limitado a 2048.
+    const { units, aspect } = placeableSize(this.token);
+    const maxFactor = this.isTile ? 4 : 2;
+    const longSide = Math.min(Math.round(getSetting("resolution") * Math.min(Math.max(units, 1), maxFactor)), 2048);
+    const cw = Math.max(1, Math.round(aspect >= 1 ? longSide : longSide * aspect));
+    const ch = Math.max(1, Math.round(aspect >= 1 ? longSide / aspect : longSide));
+    if ( this.canvas.width !== cw || this.canvas.height !== ch ) {
+      this.canvas.width = cw;
+      this.canvas.height = ch;
+    }
 
     // Câmera ortográfica inclinada; 90° = vista de cima.
     const angle = Number.isFinite(options.cameraAngle) ? options.cameraAngle : getSetting("cameraAngle");
@@ -109,9 +130,11 @@ class TokenModel {
     const sin = Math.sin(theta), cos = Math.cos(theta);
     const vMin = -r * sin;
     const vMax = h * cos + r * sin;
-    const half = Math.max(r, (vMax - vMin) / 2) * 1.06 / (options.zoom || 1);
+    // Frustum com a mesma proporção do canvas: cabe na largura (r) e na altura (vMax - vMin).
+    const halfH = Math.max((vMax - vMin) / 2, r / aspect) * 1.06 / (options.zoom || 1);
+    const halfW = halfH * aspect;
     const vMid = (vMax + vMin) / 2;
-    Object.assign(this.camera, { left: -half, right: half, top: vMid + half, bottom: vMid - half });
+    Object.assign(this.camera, { left: -halfW, right: halfW, top: vMid + halfH, bottom: vMid - halfH });
     this.camera.updateProjectionMatrix();
     const dist = 10;
     this.camera.position.set(0, dist * sin, dist * cos);
@@ -170,6 +193,7 @@ class TokenModel {
   }
 
   trackMovement(now) {
+    if ( this.isTile ) return; // tiles não andam: ficam sempre na animação parada
     const { x, y } = this.token;
     const dx = x - this.lastPos.x;
     const dy = y - this.lastPos.y;
@@ -204,13 +228,13 @@ class TokenModel {
     const deg = this.faceYaw ?? this.rotation;
     this.pivot.rotation.y = (-deg + (this.options.facing || 0)) * DEG;
 
-    const res = this.canvas.width;
-    renderer.setSize(res, res, false);
+    const w = this.canvas.width, h = this.canvas.height;
+    renderer.setSize(w, h, false);
     renderer.render(this.scene, this.camera);
-    this.ctx.clearRect(0, 0, res, res);
-    this.ctx.drawImage(renderer.domElement, 0, 0, res, res);
+    this.ctx.clearRect(0, 0, w, h);
+    this.ctx.drawImage(renderer.domElement, 0, 0, w, h);
     const base = this.texture.baseTexture ?? this.texture.source;
-    if ( base?.width !== res && base?.resource?.resize ) base.resource.resize(res, res);
+    if ( (base?.width !== w || base?.height !== h) && base?.resource?.resize ) base.resource.resize(w, h);
     base?.update?.();
     this.texture.update?.();
     this.dirty = false;
@@ -239,7 +263,7 @@ class TokenModel {
 
 export class TokenModelManager {
   constructor() {
-    /** @type {Map<Token, TokenModel>} */
+    /** @type {Map<Token|Tile, PlaceableModel>} */
     this.entries = new Map();
     this.renderer = null;
     this._accum = 0;
@@ -272,7 +296,7 @@ export class TokenModelManager {
     this._tickerAttached = false;
   }
 
-  /** Chamado em drawToken: cria, reaproveita ou remove o modelo do token. */
+  /** Chamado em drawToken/drawTile: cria, reaproveita ou remove o modelo. */
   async sync(token) {
     const options = getTokenOptions(token.document);
     let entry = this.entries.get(token);
@@ -288,7 +312,7 @@ export class TokenModelManager {
     }
 
     if ( !entry ) {
-      entry = new TokenModel(this, token, options);
+      entry = new PlaceableModel(this, token, options);
       this.entries.set(token, entry);
       this.ensureRenderer();
       this.attachTicker();
@@ -307,18 +331,20 @@ export class TokenModelManager {
     }
 
     entry.rotation = token.document.lockRotation ? 0 : (token.document.rotation ?? 0);
+    entry.lastPos = { x: token.x, y: token.y };
     entry.render(this.ensureRenderer());
     this.applyTexture(token);
   }
 
-  /** Troca a textura do mesh do token pela textura 3D. */
+  /** Troca a textura do mesh pela textura 3D. */
   applyTexture(token) {
     const entry = this.entries.get(token);
     const mesh = token.mesh;
     if ( !entry?.ready || !mesh || mesh.destroyed ) return;
     if ( mesh.texture !== entry.texture ) {
       mesh.texture = entry.texture;
-      token.renderFlags?.set({ refreshSize: true });
+      const flag = entry.isTile ? { refreshMesh: true, refreshTransform: true } : { refreshSize: true };
+      token.renderFlags?.set(flag);
     }
   }
 
@@ -331,7 +357,7 @@ export class TokenModelManager {
     if ( angle !== 0 ) {
       entry.setRotation(angle);
       token.mesh.angle = 0;
-    } else if ( flags.refreshRotation ) {
+    } else if ( flags.refreshRotation || flags.refreshTransform ) {
       entry.setRotation(token.document.lockRotation ? 0 : (token.document.rotation ?? 0));
     }
   }

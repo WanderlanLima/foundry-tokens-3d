@@ -1,6 +1,6 @@
 # 🧊 Tokens 3D para Foundry VTT
 
-Use **modelos 3D como tokens** na sua mesa: `.glb`, `.gltf`, `.fbx`, `.obj` (+ `.mtl`) e `.stl`.
+Use **modelos 3D como tokens e tiles** na sua mesa: `.glb`, `.gltf`, `.fbx`, `.obj` (+ `.mtl`) e `.stl`.
 
 O modelo é renderizado em 3D e entra no lugar da imagem do token. Seleção, visão, iniciativa,
 condições e HUD continuam funcionando como sempre.
@@ -18,6 +18,7 @@ condições e HUD continuam funcionando como sempre.
 - **Câmera inclinada**: de 90° (vista de cima) até ângulos baixos que mostram a lateral do personagem.
 - **Animações**: uma animação parado e outra andando, com transição suave (detecta *Idle* e *Walk* sozinho).
 - **Vira para onde anda**: o modelo olha na direção do movimento.
+- **Tiles 3D**: móveis, árvores, estátuas e outros objetos do cenário também podem ser modelos.
 - **Sombra de contato** e iluminação ajustáveis.
 - **Leve**: um único contexto WebGL para todos os tokens; tokens parados não gastam processamento.
 - **Funciona offline**: three.js já vem no módulo, com suporte a Draco e Meshopt.
@@ -49,6 +50,14 @@ Depois ative **Tokens 3D** em *Gerenciar módulos* no seu mundo.
 | Velocidade da animação | Acelera ou desacelera as animações |
 | Virar para onde anda | O modelo gira na direção do movimento |
 
+### Tiles 3D
+
+1. Crie um tile normalmente (a imagem pode ficar vazia; o módulo coloca o cubo do Foundry como reserva).
+2. Na configuração do tile, abra a seção **Modelo 3D** e escolha o arquivo.
+3. O modelo preenche o retângulo do tile, na proporção dele. Gire o tile para girar o modelo.
+
+Em tiles ficam disponíveis escala, zoom, correção de frente, ângulo da câmera e a animação parada.
+
 ### Configurações do módulo
 
 - **Mundo (Mestre):** ângulo padrão da câmera, sombra, luz ambiente e luz direcional.
@@ -75,18 +84,18 @@ Depois ative **Tokens 3D** em *Gerenciar módulos* no seu mundo.
 ```js
 const api = game.modules.get("tokens-3d").api;
 await api.listAnimations("modelos/orc.glb"); // nomes das animações do arquivo
-api.reload();                                // limpa o cache e recarrega os modelos da cena
+api.reload();                                // limpa o cache e recarrega tokens e tiles 3D da cena
 ```
 
 ## 👩‍💻 Desenvolvimento
 
 ```
 scripts/
-  main.js            Hooks do Foundry (drawToken, refreshToken, destroyToken, updateToken, configuração)
+  main.js            Hooks do Foundry para tokens e tiles (draw, refresh, destroy, update, configuração)
   settings.js        Configurações e leitura das flags do token (flags.tokens-3d.*)
   model-cache.js     Carrega cada arquivo uma vez, normaliza o tamanho e cria cópias por token
   token-renderer.js  WebGLRenderer compartilhado; cada token tem cena, câmera e canvas próprios
-  config-ui.js       Seção "Modelo 3D" na aba Aparência
+  config-ui.js       Seção "Modelo 3D" na configuração de tokens e tiles
   vendor/            three.js r187 + loaders (GLTF, FBX, OBJ, MTL, STL, Draco, Meshopt)
 tools/three-entry.js Entrada do bundle do three.js
 ```

@@ -1,6 +1,6 @@
 /**
- * Adiciona a seção "Modelo 3D" na aba Aparência da configuração de token
- * (token na cena e token protótipo do ator).
+ * Adiciona a seção "Modelo 3D" na configuração de tokens (na cena e protótipo do ator)
+ * e de tiles.
  */
 import { MODULE_ID, getTokenOptions, getSetting } from "./settings.js";
 import { listAnimations, isSupportedModel } from "./model-cache.js";
@@ -78,7 +78,19 @@ async function populateAnimations(root, path) {
   }
 }
 
+/** Imagem padrão do Foundry usada quando um tile 3D não tem imagem própria. */
+const TILE_PLACEHOLDER = "icons/svg/cube.svg";
+
 export function injectTokenConfig(app, html) {
+  injectConfig(app, html, "token");
+}
+
+export function injectTileConfig(app, html) {
+  injectConfig(app, html, "tile");
+}
+
+function injectConfig(app, html, kind) {
+  const isTile = kind === "tile";
   const root = html instanceof HTMLElement ? html : (html?.[0] ?? app.element?.[0] ?? app.element);
   if ( !root || root.querySelector(".tokens3d-config") ) return;
 
@@ -105,18 +117,20 @@ export function injectTokenConfig(app, html) {
       placeholder: `${getSetting("cameraAngle")}° (${t("Global")})`, hint: t("CameraAngleHint")
     })}
     ${animationSelect("idleAnimation", t("IdleAnimation"), o.idleAnimation)}
-    ${animationSelect("moveAnimation", t("MoveAnimation"), o.moveAnimation)}
+    ${isTile ? "" : animationSelect("moveAnimation", t("MoveAnimation"), o.moveAnimation)}
     ${numberField("animationSpeed", t("AnimationSpeed"), o.animationSpeed, { min: 0, step: 0.1 })}
+    ${isTile ? `<p class="hint">${t("TileHint")}</p>` : `
     <div class="form-group">
       <label>${t("AutoFace")}</label>
       <div class="form-fields">
         <input type="checkbox" name="flags.${MODULE_ID}.autoFace" ${o.autoFace ? "checked" : ""}>
       </div>
       <p class="hint">${t("AutoFaceHint")}</p>
-    </div>`;
+    </div>`}`;
 
   const target = root.querySelector('.tab[data-tab="appearance"]')
-    ?? root.querySelector("form .tab")
+    ?? (isTile ? root.querySelector('.tab[data-tab="basic"]') : null)
+    ?? root.querySelector(".tab")
     ?? root.querySelector("form")
     ?? root;
   target.append(fieldset);
@@ -132,11 +146,23 @@ export function injectTokenConfig(app, html) {
         input.value = path;
         input.dispatchEvent(new Event("change", { bubbles: true }));
         populateAnimations(fieldset, path);
+        if ( isTile ) ensureTilePlaceholder(root);
       }
     }).render(true);
   });
-  input.addEventListener("change", () => populateAnimations(fieldset, input.value.trim()));
+  input.addEventListener("change", () => {
+    populateAnimations(fieldset, input.value.trim());
+    if ( isTile && input.value.trim() ) ensureTilePlaceholder(root);
+  });
 
   if ( o.model ) populateAnimations(fieldset, o.model);
   app.setPosition?.({ height: "auto" });
+}
+
+/** Tiles precisam de uma imagem para existir no canvas; preenche com o cubo do Foundry se estiver vazia. */
+function ensureTilePlaceholder(root) {
+  const field = root.querySelector('[name="texture.src"]');
+  if ( !field || field.value ) return;
+  field.value = TILE_PLACEHOLDER;
+  field.dispatchEvent(new Event("change", { bubbles: true }));
 }

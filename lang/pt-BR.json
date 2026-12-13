@@ -26,16 +26,38 @@
       "AnimNone": "Nenhuma",
       "AnimationSpeed": "Velocidade da animação",
       "AutoFace": "Virar para onde anda",
-      "AutoFaceHint": "O modelo gira na direção do movimento. Girar o token manualmente tem prioridade."
+      "AutoFaceHint": "O modelo gira na direção do movimento. Girar o token manualmente tem prioridade.",
+      "TileHint": "Em tiles o modelo preenche o retângulo do tile e toca só a animação parada. Se o tile não tiver imagem, o módulo usa o cubo padrão do Foundry como reserva."
     },
     "Settings": {
-      "cameraAngle": { "Name": "Ângulo padrão da câmera", "Hint": "Inclinação da câmera em graus. 90 = vista de cima, 45 = isométrico." },
-      "shadow": { "Name": "Sombra sob o modelo", "Hint": "Desenha uma sombra suave sob os pés do modelo." },
-      "ambientLight": { "Name": "Luz ambiente", "Hint": "Intensidade da luz que ilumina o modelo por igual." },
-      "sunLight": { "Name": "Luz direcional", "Hint": "Intensidade da luz principal, que dá volume ao modelo." },
-      "resolution": { "Name": "Resolução dos tokens 3D", "Hint": "Tamanho da imagem gerada por token. Valores maiores ficam mais nítidos e pesam mais." },
-      "fps": { "Name": "Quadros por segundo", "Hint": "Limite de atualização das animações. Reduza se a mesa ficar lenta." },
-      "animate": { "Name": "Animar modelos", "Hint": "Desligue para congelar as animações e economizar desempenho." }
+      "cameraAngle": {
+        "Name": "Ângulo padrão da câmera",
+        "Hint": "Inclinação da câmera em graus. 90 = vista de cima, 45 = isométrico."
+      },
+      "shadow": {
+        "Name": "Sombra sob o modelo",
+        "Hint": "Desenha uma sombra suave sob os pés do modelo."
+      },
+      "ambientLight": {
+        "Name": "Luz ambiente",
+        "Hint": "Intensidade da luz que ilumina o modelo por igual."
+      },
+      "sunLight": {
+        "Name": "Luz direcional",
+        "Hint": "Intensidade da luz principal, que dá volume ao modelo."
+      },
+      "resolution": {
+        "Name": "Resolução dos tokens 3D",
+        "Hint": "Tamanho da imagem gerada por token. Valores maiores ficam mais nítidos e pesam mais."
+      },
+      "fps": {
+        "Name": "Quadros por segundo",
+        "Hint": "Limite de atualização das animações. Reduza se a mesa ficar lenta."
+      },
+      "animate": {
+        "Name": "Animar modelos",
+        "Hint": "Desligue para congelar as animações e economizar desempenho."
+      }
     }
   }
 }

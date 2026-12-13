@@ -26,16 +26,38 @@
       "AnimNone": "None",
       "AnimationSpeed": "Animation speed",
       "AutoFace": "Face movement direction",
-      "AutoFaceHint": "The model turns toward where it moves. Manually rotating the token takes priority."
+      "AutoFaceHint": "The model turns toward where it moves. Manually rotating the token takes priority.",
+      "TileHint": "On tiles the model fills the tile rectangle and plays only the idle animation. If the tile has no image, the module uses Foundry's default cube as a fallback."
     },
     "Settings": {
-      "cameraAngle": { "Name": "Default camera angle", "Hint": "Camera tilt in degrees. 90 = top-down, 45 = isometric." },
-      "shadow": { "Name": "Shadow under model", "Hint": "Draws a soft shadow under the model's feet." },
-      "ambientLight": { "Name": "Ambient light", "Hint": "Intensity of the light that lights the model evenly." },
-      "sunLight": { "Name": "Directional light", "Hint": "Intensity of the main light, which gives the model volume." },
-      "resolution": { "Name": "3D token resolution", "Hint": "Size of the image generated per token. Higher is sharper and heavier." },
-      "fps": { "Name": "Frames per second", "Hint": "Animation update cap. Lower it if the table gets slow." },
-      "animate": { "Name": "Animate models", "Hint": "Turn off to freeze animations and save performance." }
+      "cameraAngle": {
+        "Name": "Default camera angle",
+        "Hint": "Camera tilt in degrees. 90 = top-down, 45 = isometric."
+      },
+      "shadow": {
+        "Name": "Shadow under model",
+        "Hint": "Draws a soft shadow under the model's feet."
+      },
+      "ambientLight": {
+        "Name": "Ambient light",
+        "Hint": "Intensity of the light that lights the model evenly."
+      },
+      "sunLight": {
+        "Name": "Directional light",
+        "Hint": "Intensity of the main light, which gives the model volume."
+      },
+      "resolution": {
+        "Name": "3D token resolution",
+        "Hint": "Size of the image generated per token. Higher is sharper and heavier."
+      },
+      "fps": {
+        "Name": "Frames per second",
+        "Hint": "Animation update cap. Lower it if the table gets slow."
+      },
+      "animate": {
+        "Name": "Animate models",
+        "Hint": "Turn off to freeze animations and save performance."
+      }
     }
   }
 }
