@@ -1,16 +1,16 @@
 name: Release
 
-# Ao publicar uma release com a tag vX.Y.Z, gera module.zip e module.json
-# com a versão e o link de download corretos e anexa os dois à release.
+# Envie uma tag vX.Y.Z (ex.: git tag v1.1.0 && git push origin v1.1.0).
+# A action ajusta o module.json, gera o module.zip e cria a release com os dois anexos.
 on:
-  release:
-    types: [published]
+  push:
+    tags: ["v*"]
 
 permissions:
   contents: write
 
 jobs:
-  build:
+  release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,7 +22,18 @@ jobs:
              '.version=$v | .download=$d' module.json > tmp.json && mv tmp.json module.json
       - name: Empacota
         run: zip -r module.zip module.json scripts lang styles README.md LICENSE CHANGELOG.md
-      - name: Anexa à release
+      - name: Notas da versão
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          awk -v v="## $VERSION" 'index($0,v)==1{f=1;next} /^## /{f=0} f' CHANGELOG.md > notes.md
+          printf '\n**Manifesto para instalar no Foundry:**\n```\nhttps://github.com/%s/releases/latest/download/module.json\n```\n' "$GITHUB_REPOSITORY" >> notes.md
+      - name: Cria a release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$GITHUB_REF_NAME" module.zip module.json --clobber
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" module.zip module.json --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" module.zip module.json \
+              --title "Tokens 3D $GITHUB_REF_NAME" --notes-file notes.md --latest
+          fi
