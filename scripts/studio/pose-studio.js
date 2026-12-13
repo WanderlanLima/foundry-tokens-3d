@@ -1,6 +1,7 @@
 /**
  * Studio de pose: janela com o modelo em 3D onde se escolhe um osso, gira (ou move, no osso raiz)
  * e salva a pose no token. Também exporta o modelo posado como .glb.
+ * Para modelos sem esqueleto, o modo "Criar esqueleto" gera um a partir de pontos clicados.
  */
 import { THREE, OrbitControls, TransformControls, GLTFExporter } from "../vendor/three-bundle.js";
 import { instantiateModel } from "../model-cache.js";
@@ -9,6 +10,7 @@ import {
   boneKeyMap, captureState, restoreState, serializePose, applyPose, newPoseId
 } from "../pose-utils.js";
 import { updatePlaceableData } from "../doc-utils.js";
+import { RIG_TEMPLATES, rigSteps, mirrorPoints, pickInteriorPoint, buildRig, hasSkin } from "./auto-rig.js";
 
 const { ApplicationV2, DialogV2 } = foundry.applications.api;
 const DEG = Math.PI / 180;
@@ -71,11 +73,44 @@ export class PoseStudio extends ApplicationV2 {
           <button type="button" data-action-t3d="toggle-bones" class="active"><i class="fas fa-bone"></i> ${t("ShowBones")}</button>
           <button type="button" data-action-t3d="undo" data-tooltip="Ctrl+Z"><i class="fas fa-rotate-left"></i> ${t("Undo")}</button>
           <button type="button" data-action-t3d="frame"><i class="fas fa-expand"></i> ${t("Frame")}</button>
+          <button type="button" data-action-t3d="view-front"><i class="fas fa-user"></i> ${t("ViewFront")}</button>
+          <button type="button" data-action-t3d="view-side"><i class="fas fa-user-large"></i> ${t("ViewSide")}</button>
+          <span class="sep"></span>
+          <button type="button" data-action-t3d="rig-mode" class="t3d-rig-btn" hidden><i class="fas fa-bone"></i> ${t("Rig.Create")}</button>
         </div>
         <div class="t3d-canvas-host"></div>
         <div class="t3d-status">${t("Loading")}</div>
       </div>
       <aside class="t3d-panel">
+        <section class="t3d-rig" hidden>
+          <h4><i class="fas fa-bone"></i> ${t("Rig.Create")}</h4>
+          <div class="t3d-row">
+            <select class="t3d-rig-template">
+              <option value="humanoid">${t("Rig.Humanoid")}</option>
+              <option value="quadruped">${t("Rig.Quadruped")}</option>
+              <option value="chain">${t("Rig.Chain")}</option>
+            </select>
+          </div>
+          <label class="t3d-row t3d-check"><input type="checkbox" class="t3d-rig-mirror" checked> ${t("Rig.Mirror")}</label>
+          <p class="t3d-rig-current"></p>
+          <ol class="t3d-rig-steps"></ol>
+          <div class="t3d-row t3d-buttons">
+            <button type="button" data-action-t3d="rig-back"><i class="fas fa-arrow-left"></i> ${t("Rig.Back")}</button>
+            <button type="button" data-action-t3d="rig-skip"><i class="fas fa-forward"></i> ${t("Rig.Skip")}</button>
+            <button type="button" data-action-t3d="rig-reset"><i class="fas fa-rotate"></i> ${t("Rig.Reset")}</button>
+          </div>
+          <div class="t3d-row t3d-buttons">
+            <button type="button" data-action-t3d="rig-cancel">${t("Rig.Cancel")}</button>
+            <button type="button" data-action-t3d="rig-build" class="t3d-primary"><i class="fas fa-wand-magic-sparkles"></i> ${t("Rig.Build")}</button>
+          </div>
+          <p class="hint">${t("Rig.Hint")}</p>
+        </section>
+        <section class="t3d-rig-done" hidden>
+          <h4><i class="fas fa-circle-check"></i> ${t("Rig.DoneTitle")}</h4>
+          <p class="hint t3d-rig-done-text"></p>
+          <button type="button" data-action-t3d="rig-save" class="t3d-primary"><i class="fas fa-floppy-disk"></i> ${t("Rig.SaveModel")}</button>
+        </section>
+        <div class="t3d-pose-ui">
         <section>
           <h4>${t("Pose")}</h4>
           <div class="t3d-row">
@@ -121,6 +156,7 @@ export class PoseStudio extends ApplicationV2 {
           <button type="button" data-action-t3d="save-use" class="t3d-primary"><i class="fas fa-check"></i> ${t("SaveUse")}</button>
           <button type="button" data-action-t3d="export"><i class="fas fa-file-export"></i> ${t("Export")}</button>
         </footer>
+        </div>
       </aside>
     </div>`;
   }
@@ -178,29 +214,12 @@ export class PoseStudio extends ApplicationV2 {
     scene.add(object);
     object.updateMatrixWorld(true);
 
-    this.bones = boneKeyMap(object);
-    this.rest = captureState(this.bones);
     this.mixer = animations.length ? new THREE.AnimationMixer(object) : null;
-
-    // Linhas do esqueleto e "bolinhas" clicáveis nas juntas
-    this.skeletonHelper = new THREE.SkeletonHelper(object);
-    this.skeletonHelper.material.depthTest = false;
-    this.skeletonHelper.material.transparent = true;
-    this.skeletonHelper.renderOrder = 998;
-    scene.add(this.skeletonHelper);
-
     this.handles = new THREE.Group();
-    const r = 0.014 * Math.max(1, this.height);
-    const geo = new THREE.SphereGeometry(r, 12, 8);
-    for ( const [key, bone] of this.bones ) {
-      const mat = new THREE.MeshBasicMaterial({ color: 0x7fd3ff, depthTest: false, transparent: true, opacity: 0.9 });
-      const m = new THREE.Mesh(geo, mat);
-      m.renderOrder = 999;
-      m.userData.boneKey = key;
-      m.userData.bone = bone;
-      this.handles.add(m);
-    }
     scene.add(this.handles);
+    this.rigGroup = new THREE.Group();
+    scene.add(this.rigGroup);
+    this._setupBones();
 
     this.gizmo = new TransformControls(this.camera, renderer.domElement);
     this.gizmo.setMode("rotate");
@@ -210,12 +229,15 @@ export class PoseStudio extends ApplicationV2 {
       this.orbit.enabled = !ev.value;
       if ( ev.value ) this._pushUndo();
     });
-    this.gizmo.addEventListener("objectChange", () => this._syncBoneFields());
+    this.gizmo.addEventListener("objectChange", () => {
+      if ( this.rigMode ) return this._onMarkerMoved();
+      this._syncBoneFields();
+    });
     scene.add(this.gizmo.getHelper?.() ?? this.gizmo);
 
     this._fillClipList();
     this._fillPoseList();
-    this._fillBoneList();
+    this.root.querySelector(".t3d-rig-btn").hidden = hasSkin(object);
 
     // Abre na pose ativa do token, se houver.
     if ( this.currentPoseId && this.poses[this.currentPoseId] ) applyPose(this.bones, this.poses[this.currentPoseId], this.rest);
@@ -231,6 +253,37 @@ export class PoseStudio extends ApplicationV2 {
     requestAnimationFrame(this._loop);
   }
 
+  /** (Re)cria o mapa de ossos, o estado de repouso, as juntas clicáveis e a lista. */
+  _setupBones() {
+    const object = this.model;
+    this.bones = boneKeyMap(object);
+    this.rest = captureState(this.bones);
+
+    if ( this.skeletonHelper ) {
+      this.scene.remove(this.skeletonHelper);
+      this.skeletonHelper.dispose?.();
+    }
+    this.skeletonHelper = new THREE.SkeletonHelper(object);
+    this.skeletonHelper.material.depthTest = false;
+    this.skeletonHelper.material.transparent = true;
+    this.skeletonHelper.renderOrder = 998;
+    this.skeletonHelper.visible = this.handles.visible;
+    this.scene.add(this.skeletonHelper);
+
+    this.handles.clear();
+    const r = 0.014 * Math.max(1, this.height);
+    const geo = new THREE.SphereGeometry(r, 12, 8);
+    for ( const [key, bone] of this.bones ) {
+      const mat = new THREE.MeshBasicMaterial({ color: 0x7fd3ff, depthTest: false, transparent: true, opacity: 0.9 });
+      const m = new THREE.Mesh(geo, mat);
+      m.renderOrder = 999;
+      m.userData.boneKey = key;
+      m.userData.bone = bone;
+      this.handles.add(m);
+    }
+    this._fillBoneList();
+  }
+
   _resize() {
     const host = this.root?.querySelector(".t3d-canvas-host");
     if ( !host || !this.renderer ) return;
@@ -240,11 +293,13 @@ export class PoseStudio extends ApplicationV2 {
     this.camera.updateProjectionMatrix();
   }
 
-  _frame() {
+  _frame(view = "angle") {
     const h = this.height;
     this.orbit.target.set(0, h / 2, 0);
     const dist = Math.max(h, 1) * 2.4;
-    this.camera.position.set(dist * 0.35, h * 0.75, dist);
+    if ( view === "front" ) this.camera.position.set(0, h / 2, dist);
+    else if ( view === "side" ) this.camera.position.set(dist, h / 2, 0);
+    else this.camera.position.set(dist * 0.35, h * 0.75, dist);
     this.orbit.update();
   }
 
@@ -286,6 +341,8 @@ export class PoseStudio extends ApplicationV2 {
     );
     const ray = new THREE.Raycaster();
     ray.setFromCamera(ndc, this.camera);
+
+    if ( this.rigMode ) return this._onRigClick(ray);
 
     if ( this.handles.visible ) {
       const hit = ray.intersectObjects(this.handles.children, false)[0];
@@ -395,6 +452,14 @@ export class PoseStudio extends ApplicationV2 {
       if ( li ) this.select(li.dataset.key);
     });
 
+    // Criação de esqueleto
+    this.root.querySelector(".t3d-rig-template").addEventListener("change", () => this._rigReset());
+    this.root.querySelector(".t3d-rig-mirror").addEventListener("change", () => this._rigReset(true));
+    this.root.querySelector(".t3d-rig-steps").addEventListener("click", ev => {
+      const li = ev.target.closest("li[data-index]");
+      if ( li ) { this.rig.index = Number(li.dataset.index); this._renderRigSteps(); }
+    });
+
     // Atalhos
     this.element.addEventListener("keydown", ev => {
       if ( ev.target.matches("input[type=text], input[type=search], input[type=number]") ) return;
@@ -418,6 +483,15 @@ export class PoseStudio extends ApplicationV2 {
       }
       case "undo": return this.undo();
       case "frame": return this._frame();
+      case "view-front": return this._frame("front");
+      case "view-side": return this._frame("side");
+      case "rig-mode": return this._enterRigMode();
+      case "rig-back": return this._rigBack();
+      case "rig-skip": return this._rigAdvance(true);
+      case "rig-reset": return this._rigReset();
+      case "rig-cancel": return this._exitRigMode();
+      case "rig-build": return this._rigBuild();
+      case "rig-save": return this._rigSave();
       case "reset-bone": {
         if ( !this.selected ) return;
         this._pushUndo();
@@ -511,6 +585,248 @@ export class PoseStudio extends ApplicationV2 {
   }
 
   /* -------------------------------------------- */
+  /*  Criar esqueleto                             */
+  /* -------------------------------------------- */
+
+  _enterRigMode() {
+    this.rigMode = true;
+    this.select(null);
+    this.root.querySelector(".t3d-rig").hidden = false;
+    this.root.querySelector(".t3d-pose-ui").hidden = true;
+    this.root.querySelector(".t3d-rig-done").hidden = true;
+    this.root.querySelector(".t3d-rig-btn").classList.add("active");
+    this._rigReset();
+    this._frame("front");
+  }
+
+  _exitRigMode() {
+    this.rigMode = false;
+    this.gizmo.detach();
+    this._editingKey = null;
+    this.gizmo.setSpace("local");
+    this._setMode("rotate");
+    this.rigGroup.clear();
+    this.root.querySelector(".t3d-rig").hidden = true;
+    this.root.querySelector(".t3d-pose-ui").hidden = false;
+    this.root.querySelector(".t3d-rig-btn").classList.remove("active");
+    this._setStatus(this.bones.size ? t("Hint") : t("NoSkeleton"));
+  }
+
+  _rigReset(keepPoints = false) {
+    const template = this.root.querySelector(".t3d-rig-template").value;
+    const mirror = this.root.querySelector(".t3d-rig-mirror").checked;
+    const old = keepPoints ? this.rig?.points : null;
+    this.rig = { template, mirror, steps: rigSteps(template, mirror), index: 0, points: {}, chain: [] };
+    if ( old ) for ( const s of this.rig.steps ) if ( old[s.key] ) this.rig.points[s.key] = old[s.key];
+    this.gizmo.detach();
+    this._rigAdvance(false, true);
+  }
+
+  /** Vai para o próximo ponto ainda não marcado. */
+  _rigAdvance(skip = false, fromStart = false) {
+    const { steps } = this.rig;
+    if ( skip ) {
+      const cur = steps[this.rig.index];
+      if ( cur && !cur.optional ) return ui.notifications.warn(t("Rig.NotOptional"));
+      if ( cur ) this.rig.points[cur.key] = null;
+    }
+    let i = fromStart ? 0 : this.rig.index + 1;
+    while ( i < steps.length && this.rig.points[steps[i].key] !== undefined ) i++;
+    this.rig.index = Math.min(i, steps.length);
+    this._renderRigSteps();
+  }
+
+  _rigBack() {
+    if ( RIG_TEMPLATES[this.rig.template].free ) {
+      this.rig.chain.pop();
+    } else {
+      let i = Math.min(this.rig.index, this.rig.steps.length) - 1;
+      while ( i >= 0 && this.rig.points[this.rig.steps[i].key] === undefined ) i--;
+      if ( i < 0 ) return;
+      delete this.rig.points[this.rig.steps[i].key];
+      this.rig.index = i;
+    }
+    this.gizmo.detach();
+    this._renderRigSteps();
+  }
+
+  _stepLabel(step) {
+    const name = t(`Rig.Points.${step.id}`);
+    return step.side ? `${name} (${t(step.side === "L" ? "Rig.Left" : "Rig.Right")})` : name;
+  }
+
+  _renderRigSteps() {
+    const { steps, index, points, template } = this.rig;
+    const free = RIG_TEMPLATES[template].free;
+    const list = this.root.querySelector(".t3d-rig-steps");
+    const current = this.root.querySelector(".t3d-rig-current");
+    if ( free ) {
+      list.innerHTML = this.rig.chain.map((_, i) => `<li class="done">${t("Rig.ChainPoint", { n: i + 1 })}</li>`).join("");
+      current.innerHTML = t("Rig.ChainCurrent", { n: this.rig.chain.length + 1 });
+    } else {
+      list.innerHTML = steps.map((s, i) => {
+        const state = points[s.key] === null ? "skipped" : (points[s.key] ? "done" : "");
+        return `<li data-index="${i}" class="${state} ${i === index ? "current" : ""}">${this._stepLabel(s)}${s.optional ? ` <em>(${t("Rig.Optional")})</em>` : ""}</li>`;
+      }).join("");
+      current.innerHTML = index < steps.length
+        ? t("Rig.ClickOn", { name: `<b>${this._stepLabel(steps[index])}</b>` })
+        : t("Rig.AllDone");
+      this._setStatus(index < steps.length ? t("Rig.ClickOn", { name: this._stepLabel(steps[index]) }) : t("Rig.AllDone"));
+    }
+    if ( free ) this._setStatus(t("Rig.ChainCurrent", { n: this.rig.chain.length + 1 }).replace(/<[^>]+>/g, ""));
+    this._drawRigPreview();
+  }
+
+  /** Pontos efetivos (com espelhamento e corrente) em coordenadas de mundo. */
+  _rigPoints() {
+    let pts = {};
+    for ( const [k, v] of Object.entries(this.rig.points) ) if ( v ) pts[k] = v;
+    if ( this.rig.mirror ) pts = mirrorPoints(pts, 0);
+    // Pontos centrais também ficam acessíveis pelo id simples; os de lado como "<id>_L/_R".
+    if ( RIG_TEMPLATES[this.rig.template].free ) pts.chain = this.rig.chain;
+    return pts;
+  }
+
+  _drawRigPreview({ linesOnly = false } = {}) {
+    const pts = this._rigPoints();
+    if ( linesOnly ) {
+      // Durante o arraste: só move os marcadores espelhados e refaz as linhas.
+      for ( const m of this.rigGroup.children ) {
+        const key = m.userData.rigKey;
+        if ( key && !key.startsWith("chain:") && pts[key] && m !== this.gizmo.object ) m.position.copy(pts[key]);
+      }
+      const old = this.rigGroup.children.find(c => c.isLineSegments);
+      if ( old ) { this.rigGroup.remove(old); old.geometry.dispose(); }
+      return this._addRigLines(pts);
+    }
+    this.rigGroup.clear();
+    const r = 0.018 * Math.max(1, this.height);
+    const geo = new THREE.SphereGeometry(r, 12, 8);
+    const color = key => key.endsWith("_L") ? 0x5bd96b : (key.endsWith("_R") ? 0xff6fae : 0xffd24a);
+    const addMarker = (key, p, editable) => {
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+        color: color(key), depthTest: false, transparent: true, opacity: editable ? 0.95 : 0.5
+      }));
+      m.position.copy(p);
+      m.renderOrder = 1000;
+      m.userData.rigKey = key;
+      m.userData.editable = editable;
+      this.rigGroup.add(m);
+      return m;
+    };
+    if ( RIG_TEMPLATES[this.rig.template].free ) {
+      this.rig.chain.forEach((p, i) => addMarker(`chain:${i}`, p, true));
+    } else {
+      for ( const [key, p] of Object.entries(pts) ) {
+        if ( key === "chain" || !p ) continue;
+        addMarker(key, p, !!this.rig.points[key]);
+      }
+    }
+    this._addRigLines(pts);
+    // Reanexa o gizmo ao marcador que estava sendo ajustado
+    if ( this._editingKey ) {
+      const m = this.rigGroup.children.find(c => c.userData.rigKey === this._editingKey);
+      if ( m ) this.gizmo.attach(m); else { this.gizmo.detach(); this._editingKey = null; }
+    }
+  }
+
+  _addRigLines(pts) {
+    // Linhas dos ossos que já dá para montar
+    let defs = [];
+    try { defs = RIG_TEMPLATES[this.rig.template].bones(pts).filter(d => d.head && d.tail); } catch { defs = []; }
+    if ( defs.length ) {
+      const arr = [];
+      for ( const d of defs ) arr.push(d.head.x, d.head.y, d.head.z, d.tail.x, d.tail.y, d.tail.z);
+      const lg = new THREE.BufferGeometry();
+      lg.setAttribute("position", new THREE.Float32BufferAttribute(arr, 3));
+      const lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true }));
+      lines.renderOrder = 999;
+      this.rigGroup.add(lines);
+    }
+  }
+
+  _onRigClick(ray) {
+    // Clique num marcador: ajustar a posição com o gizmo.
+    const markers = this.rigGroup.children.filter(c => c.isMesh && c.userData.editable);
+    const hit = ray.intersectObjects(markers, false)[0];
+    if ( hit ) {
+      this._editingKey = hit.object.userData.rigKey;
+      this.gizmo.setMode("translate");
+      this.gizmo.setSpace("world");
+      this.gizmo.attach(hit.object);
+      return this._setStatus(t("Rig.Adjusting"));
+    }
+    if ( this._editingKey ) {
+      this._editingKey = null;
+      this.gizmo.detach();
+      return this._renderRigSteps();
+    }
+    const point = pickInteriorPoint(ray, this.model);
+    if ( !point ) return;
+    if ( RIG_TEMPLATES[this.rig.template].free ) {
+      this.rig.chain.push(point);
+      return this._renderRigSteps();
+    }
+    const step = this.rig.steps[this.rig.index];
+    if ( !step ) return ui.notifications.info(t("Rig.AllDone"));
+    this.rig.points[step.key] = point;
+    this._rigAdvance();
+  }
+
+  _onMarkerMoved() {
+    const m = this.gizmo.object;
+    const key = m?.userData.rigKey;
+    if ( !key ) return;
+    if ( key.startsWith("chain:") ) this.rig.chain[Number(key.slice(6))] = m.position.clone();
+    else this.rig.points[key] = m.position.clone();
+    this._drawRigPreview({ linesOnly: true });
+  }
+
+  async _rigBuild() {
+    const tpl = RIG_TEMPLATES[this.rig.template];
+    if ( tpl.free ) {
+      if ( this.rig.chain.length < 2 ) return ui.notifications.warn(t("Rig.NeedTwo"));
+    } else {
+      const missing = this.rig.steps.find(s => !s.optional && !this.rig.points[s.key]);
+      if ( missing ) return ui.notifications.warn(t("Rig.Missing", { name: this._stepLabel(missing) }));
+    }
+    this._setStatus(t("Rig.Building"));
+    await new Promise(r => setTimeout(r, 30)); // deixa a mensagem aparecer
+    try {
+      this.gizmo.detach();
+      this._editingKey = null;
+      const result = buildRig(this.model, this._rigPoints(), this.rig.template);
+      this._exitRigMode();
+      this._setupBones();
+      this.root.querySelector(".t3d-rig-btn").hidden = true;
+      const done = this.root.querySelector(".t3d-rig-done");
+      done.hidden = false;
+      done.querySelector(".t3d-rig-done-text").textContent = t("Rig.DoneText", { bones: result.bones.length, meshes: result.meshes });
+      this.rigBuilt = true;
+      this._setStatus(t("Rig.DoneStatus"));
+    } catch ( err ) {
+      console.error(`${MODULE_ID} |`, err);
+      ui.notifications.error(t("Rig.Failed"));
+      this._setStatus(t("Rig.Failed"));
+    }
+  }
+
+  /** Exporta o modelo com o novo esqueleto (em repouso) e passa o token a usar o arquivo novo. */
+  async _rigSave() {
+    const posed = captureState(this.bones);
+    restoreState(this.bones, this.rest);
+    this.model.updateMatrixWorld(true);
+    const path = await this.exportGLB({ suffix: "rig", quiet: true });
+    restoreState(this.bones, posed);
+    if ( !path ) return;
+    await updatePlaceableData(this.tokenData, { [`flags.${MODULE_ID}.model`]: path });
+    this.modelPath = path;
+    this.onModelExported?.(path, { use: true });
+    this.root.querySelector(".t3d-rig-done").hidden = true;
+    ui.notifications.info(t("Rig.Saved", { path }));
+  }
+
+  /* -------------------------------------------- */
   /*  Desfazer                                    */
   /* -------------------------------------------- */
 
@@ -593,7 +909,7 @@ export class PoseStudio extends ApplicationV2 {
   }
 
   /** Exporta o modelo (com a pose atual, esqueleto e animações) como .glb na mesma pasta do original. */
-  async exportGLB({ suffix, object } = {}) {
+  async exportGLB({ suffix, object, quiet = false } = {}) {
     const FP = foundry.applications.apps?.FilePicker?.implementation ?? globalThis.FilePicker;
     const poseName = this.poses[this.currentPoseId]?.name ?? t("UnsavedPose");
     const slug = String(suffix ?? poseName).normalize("NFD").replace(/[̀-ͯ]/g, "")
@@ -614,8 +930,8 @@ export class PoseStudio extends ApplicationV2 {
       const res = await FP.upload("data", dir, blob, {}, { notify: false });
       const path = res?.path ?? `${dir}/${fileName}`;
       this._setStatus(t("Exported", { path }));
-      ui.notifications.info(t("Exported", { path }));
-      this.onModelExported?.(path);
+      if ( !quiet ) ui.notifications.info(t("Exported", { path }));
+      if ( !quiet ) this.onModelExported?.(path);
       return path;
     } catch ( err ) {
       console.error(`${MODULE_ID} |`, err);

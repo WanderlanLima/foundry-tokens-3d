@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.0 — 2026-12-13
+- **Criar esqueleto clicando no modelo** (no Studio, para modelos sem esqueleto: STL, OBJ, GLB estáticos).
+  - Moldes: humanoide (10 cliques), quadrúpede (11 + cauda opcional) e corrente livre (cauda, cobra, tentáculo).
+  - O clique vira um ponto dentro do corpo (meio do caminho entre a entrada e a saída da malha).
+  - Lado direito espelhado automaticamente; cada ponto pode ser ajustado arrastando as setas.
+  - Pesos calculados sozinhos pela distância aos ossos, sem misturar lado esquerdo e direito.
+  - "Salvar modelo com esqueleto" grava um novo .glb (`<nome>-rig.glb`) e troca o token para ele.
+- Botões de vista de Frente e de Lado no Studio.
+
 ## 1.2.0 — 2026-12-13
 - **Studio de pose**: botão "Studio" na seção Modelo 3D (tokens, tokens protótipo e tiles).
   - Clique numa junta ou numa parte do corpo para escolher o osso; gire com os anéis ou com os controles X/Y/Z.

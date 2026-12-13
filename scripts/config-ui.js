@@ -184,9 +184,15 @@ function injectConfig(app, html, kind) {
         const current = useId ?? sel.value;
         sel.innerHTML = poseOptions(poses, current);
       },
-      onModelExported: exported => {
+      onModelExported: (exported, { use } = {}) => {
         const field = live().querySelector(`input[name="flags.${MODULE_ID}.model"]`);
-        if ( field ) ui.notifications.info(game.i18n.format("TOKENS3D.Config.ExportedHint", { path: exported }));
+        if ( use && field ) {
+          // Esqueleto novo salvo: o token passa a usar o arquivo novo.
+          field.value = exported;
+          field.dispatchEvent(new Event("change", { bubbles: true }));
+        } else {
+          ui.notifications.info(game.i18n.format("TOKENS3D.Config.ExportedHint", { path: exported }));
+        }
       }
     }).render(true);
   });

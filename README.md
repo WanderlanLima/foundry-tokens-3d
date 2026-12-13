@@ -19,6 +19,7 @@ condições e HUD continuam funcionando como sempre.
 - **Animações**: uma animação parado e outra andando, com transição suave (detecta *Idle* e *Walk* sozinho).
 - **Vira para onde anda**: o modelo olha na direção do movimento.
 - **Studio de pose**: escolha os ossos com cliques, gire, salve várias poses por token e exporte o modelo posado.
+- **Criar esqueleto com cliques**: modelos sem esqueleto (STL, OBJ, GLB estático) ganham ossos marcando as juntas.
 - **Tiles 3D**: móveis, árvores, estátuas e outros objetos do cenário também podem ser modelos.
 - **Sombra de contato** e iluminação ajustáveis.
 - **Leve**: um único contexto WebGL para todos os tokens; tokens parados não gastam processamento.
@@ -66,6 +67,23 @@ Cada token pode ter várias poses com nome; troque no campo **Pose** da configur
 **Exportar .glb** salva uma cópia do modelo já posado ao lado do arquivo original (exige permissão para enviar arquivos).
 
 ![Studio de pose](docs/studio.png)
+
+### Criar esqueleto (modelos sem ossos)
+
+Se o modelo não tiver esqueleto, o Studio mostra o botão **Criar esqueleto** na barra de cima.
+
+1. Escolha o molde: **Humanoide**, **Quadrúpede** ou **Corrente livre** (cauda, cobra, tentáculo).
+2. Na vista de **Frente**, clique no centro de cada junta pedida no painel (quadril, peito, pescoço, topo da cabeça, ombro, cotovelo, punho, quadril da perna, joelho, tornozelo).
+   O ponto vai para dentro do corpo. "Esquerdo" é o lado esquerdo do personagem, que aparece à **direita** na vista de frente.
+   Com **Espelhar** ligado, você marca só o lado esquerdo e o direito é criado sozinho.
+3. Para ajustar um ponto, clique nele e arraste as setas. Para refazer, clique no item da lista.
+4. Clique em **Gerar esqueleto**, gire alguns ossos para testar e depois em **Salvar modelo com esqueleto**.
+   O módulo grava `<nome>-rig.glb` na mesma pasta e o token passa a usar esse arquivo.
+
+Os pesos (quanto cada parte segue cada osso) são calculados pela distância aos ossos. Funciona bem para poses de mesa;
+roupas largas, capas e cabelo podem esticar nas juntas. Para personagens principais, a [Mixamo](https://www.mixamo.com) costuma dar um resultado melhor.
+
+![Criando um esqueleto](docs/rig.png)
 
 ### Tiles 3D
 
@@ -115,7 +133,7 @@ scripts/
   config-ui.js       Seção "Modelo 3D" na configuração de tokens e tiles
   pose-utils.js      Captura, salva e aplica poses (chaves de osso, repouso)
   doc-utils.js       Salva flags em tokens, tiles e no token protótipo do ator
-  studio/            Studio de pose (ApplicationV2 com cena three.js própria)
+  studio/            Studio de pose e criação de esqueleto (auto-rig.js: moldes, pontos internos, pesos)
   vendor/            three.js r187 + loaders, controles de câmera/gizmo e exportador glTF
 tools/three-entry.js Entrada do bundle do three.js
 ```
