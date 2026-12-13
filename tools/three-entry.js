@@ -1,0 +1,9 @@
+export * as THREE from "three";
+export { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+export { FBXLoader } from "three/examples/jsm/loaders/FBXLoader.js";
+export { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
+export { MTLLoader } from "three/examples/jsm/loaders/MTLLoader.js";
+export { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
+export { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
+export { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+export * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";

@@ -1,0 +1,41 @@
+{
+  "TOKENS3D": {
+    "LoadError": "Tokens 3D: could not load model {path}. See the console (F12).",
+    "Config": {
+      "Legend": "3D Model",
+      "Model": "Model file",
+      "ModelHint": "GLB, glTF, FBX, OBJ or STL. Leave empty to use the regular image.",
+      "Browse": "Browse files",
+      "Loading": "Loading…",
+      "Unsupported": "Unsupported format.",
+      "LoadFailed": "Failed to read the file.",
+      "NoAnimations": "No animations.",
+      "AnimCount": "{n} animation(s) found.",
+      "Scale": "Model scale",
+      "ScaleHint": "1 = the model's base fills the token square.",
+      "Zoom": "Camera zoom",
+      "ZoomHint": "Above 1 zooms in (may crop tall parts).",
+      "Facing": "Facing offset (degrees)",
+      "FacingHint": "Use if the model faces the wrong way (e.g. 180).",
+      "CameraAngle": "Camera angle",
+      "CameraAngleHint": "90 = top-down; lower values show more of the side. Empty = world default.",
+      "Global": "default",
+      "IdleAnimation": "Idle animation",
+      "MoveAnimation": "Movement animation",
+      "AnimAuto": "Automatic",
+      "AnimNone": "None",
+      "AnimationSpeed": "Animation speed",
+      "AutoFace": "Face movement direction",
+      "AutoFaceHint": "The model turns toward where it moves. Manually rotating the token takes priority."
+    },
+    "Settings": {
+      "cameraAngle": { "Name": "Default camera angle", "Hint": "Camera tilt in degrees. 90 = top-down, 45 = isometric." },
+      "shadow": { "Name": "Shadow under model", "Hint": "Draws a soft shadow under the model's feet." },
+      "ambientLight": { "Name": "Ambient light", "Hint": "Intensity of the light that lights the model evenly." },
+      "sunLight": { "Name": "Directional light", "Hint": "Intensity of the main light, which gives the model volume." },
+      "resolution": { "Name": "3D token resolution", "Hint": "Size of the image generated per token. Higher is sharper and heavier." },
+      "fps": { "Name": "Frames per second", "Hint": "Animation update cap. Lower it if the table gets slow." },
+      "animate": { "Name": "Animate models", "Hint": "Turn off to freeze animations and save performance." }
+    }
+  }
+}

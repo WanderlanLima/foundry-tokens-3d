@@ -1,0 +1,28 @@
+name: Release
+
+# Ao publicar uma release com a tag vX.Y.Z, gera module.zip e module.json
+# com a versão e o link de download corretos e anexa os dois à release.
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ajusta versão e download no manifesto
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          jq --arg v "$VERSION" \
+             --arg d "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/module.zip" \
+             '.version=$v | .download=$d' module.json > tmp.json && mv tmp.json module.json
+      - name: Empacota
+        run: zip -r module.zip module.json scripts lang styles README.md LICENSE CHANGELOG.md
+      - name: Anexa à release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$GITHUB_REF_NAME" module.zip module.json --clobber

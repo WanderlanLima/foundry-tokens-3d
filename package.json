@@ -1,0 +1,10 @@
+{
+  "name": "foundry-tokens-3d",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build:three": "esbuild tools/three-entry.js --bundle --format=esm --minify --legal-comments=none --outfile=scripts/vendor/three-bundle.js && cp node_modules/three/examples/jsm/libs/draco/gltf/* scripts/vendor/draco/",
+    "package": "zip -r module.zip module.json scripts lang styles README.md LICENSE CHANGELOG.md"
+  },
+  "devDependencies": { "esbuild": "^0.25.0", "three": "0.187.0" }
+}

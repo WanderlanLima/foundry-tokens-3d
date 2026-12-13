@@ -1,0 +1,142 @@
+/**
+ * Adiciona a seção "Modelo 3D" na aba Aparência da configuração de token
+ * (token na cena e token protótipo do ator).
+ */
+import { MODULE_ID, getTokenOptions, getSetting } from "./settings.js";
+import { listAnimations, isSupportedModel } from "./model-cache.js";
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+}[c]));
+
+const t = key => game.i18n.localize(`TOKENS3D.Config.${key}`);
+
+function resolveTokenData(app) {
+  let doc = app.token ?? app.document ?? app.object;
+  if ( doc?.documentName === "Actor" ) doc = doc.prototypeToken;
+  return doc;
+}
+
+function numberField(name, label, value, { step = 0.05, min, max, placeholder = "", hint } = {}) {
+  return `
+  <div class="form-group">
+    <label>${label}</label>
+    <div class="form-fields">
+      <input type="number" name="flags.${MODULE_ID}.${name}" value="${value ?? ""}" step="${step}"
+        ${min !== undefined ? `min="${min}"` : ""} ${max !== undefined ? `max="${max}"` : ""}
+        placeholder="${esc(placeholder)}" data-dtype="Number">
+    </div>
+    ${hint ? `<p class="hint">${hint}</p>` : ""}
+  </div>`;
+}
+
+function animationSelect(name, label, current) {
+  return `
+  <div class="form-group">
+    <label>${label}</label>
+    <div class="form-fields">
+      <select name="flags.${MODULE_ID}.${name}" class="tokens3d-anim" data-current="${esc(current)}">
+        <option value="">${t("AnimAuto")}</option>
+        <option value="-">${t("AnimNone")}</option>
+        ${current && current !== "-" ? `<option value="${esc(current)}" selected>${esc(current)}</option>` : ""}
+      </select>
+    </div>
+  </div>`;
+}
+
+async function populateAnimations(root, path) {
+  const selects = root.querySelectorAll("select.tokens3d-anim");
+  const status = root.querySelector(".tokens3d-status");
+  if ( !path || !isSupportedModel(path) ) {
+    if ( status ) status.textContent = path ? t("Unsupported") : "";
+    return;
+  }
+  if ( status ) status.textContent = t("Loading");
+  let names = [];
+  try {
+    names = await listAnimations(path);
+    if ( status ) status.textContent = names.length
+      ? game.i18n.format("TOKENS3D.Config.AnimCount", { n: names.length })
+      : t("NoAnimations");
+  } catch ( err ) {
+    console.warn(`${MODULE_ID} |`, err);
+    if ( status ) status.textContent = t("LoadFailed");
+    return;
+  }
+  for ( const select of selects ) {
+    const current = select.value || select.dataset.current;
+    select.querySelectorAll("option.tokens3d-clip, option[value]:not([value='']):not([value='-'])").forEach(o => o.remove());
+    for ( const n of names ) {
+      const opt = document.createElement("option");
+      opt.value = n;
+      opt.textContent = n;
+      opt.className = "tokens3d-clip";
+      if ( n === current ) opt.selected = true;
+      select.append(opt);
+    }
+    if ( current === "-" ) select.value = "-";
+  }
+}
+
+export function injectTokenConfig(app, html) {
+  const root = html instanceof HTMLElement ? html : (html?.[0] ?? app.element?.[0] ?? app.element);
+  if ( !root || root.querySelector(".tokens3d-config") ) return;
+
+  const data = resolveTokenData(app);
+  const o = getTokenOptions(data);
+
+  const fieldset = document.createElement("fieldset");
+  fieldset.className = "tokens3d-config";
+  fieldset.innerHTML = `
+    <legend><i class="fas fa-cube"></i> ${t("Legend")}</legend>
+    <div class="form-group">
+      <label>${t("Model")}</label>
+      <div class="form-fields">
+        <input type="text" name="flags.${MODULE_ID}.model" value="${esc(o.model)}" placeholder="modelos/heroi.glb">
+        <button type="button" class="tokens3d-browse" data-tooltip="${t("Browse")}"><i class="fas fa-file-import"></i></button>
+      </div>
+      <p class="hint">${t("ModelHint")} <span class="tokens3d-status"></span></p>
+    </div>
+    ${numberField("scale", t("Scale"), o.scale, { min: 0.05, hint: t("ScaleHint") })}
+    ${numberField("zoom", t("Zoom"), o.zoom, { min: 0.1, hint: t("ZoomHint") })}
+    ${numberField("facing", t("Facing"), o.facing, { step: 1, hint: t("FacingHint") })}
+    ${numberField("cameraAngle", t("CameraAngle"), o.cameraAngle, {
+      step: 1, min: 5, max: 90,
+      placeholder: `${getSetting("cameraAngle")}° (${t("Global")})`, hint: t("CameraAngleHint")
+    })}
+    ${animationSelect("idleAnimation", t("IdleAnimation"), o.idleAnimation)}
+    ${animationSelect("moveAnimation", t("MoveAnimation"), o.moveAnimation)}
+    ${numberField("animationSpeed", t("AnimationSpeed"), o.animationSpeed, { min: 0, step: 0.1 })}
+    <div class="form-group">
+      <label>${t("AutoFace")}</label>
+      <div class="form-fields">
+        <input type="checkbox" name="flags.${MODULE_ID}.autoFace" ${o.autoFace ? "checked" : ""}>
+      </div>
+      <p class="hint">${t("AutoFaceHint")}</p>
+    </div>`;
+
+  const target = root.querySelector('.tab[data-tab="appearance"]')
+    ?? root.querySelector("form .tab")
+    ?? root.querySelector("form")
+    ?? root;
+  target.append(fieldset);
+
+  const input = fieldset.querySelector(`input[name="flags.${MODULE_ID}.model"]`);
+  fieldset.querySelector(".tokens3d-browse").addEventListener("click", ev => {
+    ev.preventDefault();
+    const FP = foundry.applications?.apps?.FilePicker?.implementation ?? globalThis.FilePicker;
+    new FP({
+      type: "graphics",
+      current: input.value,
+      callback: path => {
+        input.value = path;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+        populateAnimations(fieldset, path);
+      }
+    }).render(true);
+  });
+  input.addEventListener("change", () => populateAnimations(fieldset, input.value.trim()));
+
+  if ( o.model ) populateAnimations(fieldset, o.model);
+  app.setPosition?.({ height: "auto" });
+}

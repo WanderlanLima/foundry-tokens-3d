@@ -1,0 +1,100 @@
+# 🧊 Tokens 3D para Foundry VTT
+
+Use **modelos 3D como tokens** na sua mesa: `.glb`, `.gltf`, `.fbx`, `.obj` (+ `.mtl`) e `.stl`.
+
+O modelo é renderizado em 3D e entra no lugar da imagem do token. Seleção, visão, iniciativa,
+condições e HUD continuam funcionando como sempre.
+
+![Foundry v13](https://img.shields.io/badge/Foundry-v13-orange)
+![Foundry v14](https://img.shields.io/badge/Foundry-v14-orange)
+![Versão](https://img.shields.io/github/v/release/WanderlanLima/foundry-tokens-3d?label=vers%C3%A3o)
+![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-blue)
+
+![Prévia: o mesmo modelo girado, visto de cima, com câmera baixa e virando ao andar](docs/preview.png)
+
+## ✨ Recursos
+
+- **Rotação em 3D**: girar o token gira o modelo, sem distorcer a perspectiva.
+- **Câmera inclinada**: de 90° (vista de cima) até ângulos baixos que mostram a lateral do personagem.
+- **Animações**: uma animação parado e outra andando, com transição suave (detecta *Idle* e *Walk* sozinho).
+- **Vira para onde anda**: o modelo olha na direção do movimento.
+- **Sombra de contato** e iluminação ajustáveis.
+- **Leve**: um único contexto WebGL para todos os tokens; tokens parados não gastam processamento.
+- **Funciona offline**: three.js já vem no módulo, com suporte a Draco e Meshopt.
+- Interface em **português** e **inglês**.
+
+## 📦 Instalação
+
+No Foundry: **Configuração → Módulos complementares → Instalar módulo**, cole o link do manifesto e clique em *Instalar*:
+
+```
+https://github.com/WanderlanLima/foundry-tokens-3d/releases/latest/download/module.json
+```
+
+Depois ative **Tokens 3D** em *Gerenciar módulos* no seu mundo.
+
+## 🎲 Como usar
+
+1. Envie o modelo para a sua pasta de dados (ex.: `modelos/orc.glb`).
+2. Abra a configuração do token (ou do token protótipo do ator) → aba **Aparência** → **Modelo 3D**.
+3. Escolha o arquivo e salve. A imagem normal fica como reserva enquanto o modelo carrega.
+
+| Opção | O que faz |
+|---|---|
+| Escala do modelo | 1 = a base do modelo ocupa o quadrado do token |
+| Zoom da câmera | Aproxima a câmera (acima de 1 pode cortar o topo) |
+| Correção de frente | Gira o modelo se ele olhar para o lado errado (tente 180 ou 90) |
+| Ângulo da câmera | 90 = vista de cima; 45 = isométrico; vazio = padrão do mundo |
+| Animação parada / ao andar | Escolha entre as animações do arquivo |
+| Velocidade da animação | Acelera ou desacelera as animações |
+| Virar para onde anda | O modelo gira na direção do movimento |
+
+### Configurações do módulo
+
+- **Mundo (Mestre):** ângulo padrão da câmera, sombra, luz ambiente e luz direcional.
+- **Cada jogador:** resolução dos tokens, quadros por segundo e liga/desliga das animações.
+  Em computadores mais fracos, use 256–384 px e 15–20 FPS.
+
+## 🛠️ Dicas para modelos
+
+- **Prefira GLB**: um arquivo só, com texturas e animações. No Blender: *File → Export → glTF 2.0 (.glb)*.
+- A frente do modelo deve apontar para **+Z** (padrão do glTF). Se não, use *Correção de frente*.
+- **Mixamo**: baixe em FBX ou converta para GLB; as animações aparecem na lista.
+- **OBJ**: deixe o `.mtl` com o mesmo nome na mesma pasta.
+- **STL** não tem cor; o módulo aplica um material neutro (ótimo para miniaturas de impressão 3D).
+- Para reduzir o tamanho, comprima com [gltf.report](https://gltf.report) ou `gltf-transform` (Draco/Meshopt).
+
+## ⚠️ Limitações
+
+- O token continua sendo uma imagem na mesa: o modelo fica dentro do quadrado do token e não projeta sombra no mapa.
+- Muitos tokens animados ao mesmo tempo pesam; reduza FPS/resolução ou desligue as animações.
+- A prévia ao vivo da janela de configuração só mostra o modelo depois de salvar.
+
+## 🧩 API
+
+```js
+const api = game.modules.get("tokens-3d").api;
+await api.listAnimations("modelos/orc.glb"); // nomes das animações do arquivo
+api.reload();                                // limpa o cache e recarrega os modelos da cena
+```
+
+## 👩‍💻 Desenvolvimento
+
+```
+scripts/
+  main.js            Hooks do Foundry (drawToken, refreshToken, destroyToken, updateToken, configuração)
+  settings.js        Configurações e leitura das flags do token (flags.tokens-3d.*)
+  model-cache.js     Carrega cada arquivo uma vez, normaliza o tamanho e cria cópias por token
+  token-renderer.js  WebGLRenderer compartilhado; cada token tem cena, câmera e canvas próprios
+  config-ui.js       Seção "Modelo 3D" na aba Aparência
+  vendor/            three.js r187 + loaders (GLTF, FBX, OBJ, MTL, STL, Draco, Meshopt)
+tools/three-entry.js Entrada do bundle do three.js
+```
+
+- Atualizar o three.js: `npm install && npm run build:three`.
+- **Publicar versão nova:** suba `version` no `module.json`, anote no `CHANGELOG.md` e crie uma release com a tag `vX.Y.Z`.
+  A action `Release` gera e anexa `module.zip` e `module.json` sozinha, e o Foundry avisa a atualização.
+
+## 📄 Licença
+
+[MIT](LICENSE). three.js também é MIT (`scripts/vendor/THREE-LICENSE.txt`).

@@ -1,0 +1,384 @@
+/**
+ * Renderiza modelos 3D com three.js e entrega o resultado como textura PIXI
+ * para o mesh do token. Um único contexto WebGL é compartilhado entre todos
+ * os tokens; cada token tem a própria cena, câmera e canvas 2D de saída.
+ */
+import { THREE } from "./vendor/three-bundle.js";
+import { instantiateModel } from "./model-cache.js";
+import { MODULE_ID, getSetting, getTokenOptions } from "./settings.js";
+
+const DEG = Math.PI / 180;
+const MOVE_HOLD_MS = 180;      // tempo que o token continua "andando" depois do último deslocamento
+const CROSSFADE = 0.25;        // segundos de transição entre animações
+
+let _shadowTexture;
+function shadowTexture() {
+  if ( _shadowTexture ) return _shadowTexture;
+  const c = document.createElement("canvas");
+  c.width = c.height = 128;
+  const g = c.getContext("2d");
+  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  grad.addColorStop(0, "rgba(0,0,0,0.55)");
+  grad.addColorStop(0.6, "rgba(0,0,0,0.25)");
+  grad.addColorStop(1, "rgba(0,0,0,0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  _shadowTexture = new THREE.CanvasTexture(c);
+  return _shadowTexture;
+}
+
+/* -------------------------------------------- */
+
+class TokenModel {
+  constructor(manager, token, options) {
+    this.manager = manager;
+    this.token = token;
+    this.options = options;
+    this.path = options.model;
+    this.ready = false;
+    this.destroyed = false;
+    this.dirty = true;
+
+    this.rotation = 0;     // rotação do documento (graus, horário, 0 = sul)
+    this.faceYaw = null;   // rotação derivada do movimento (graus)
+    this.moving = false;
+    this.lastMoveAt = 0;
+    this.lastPos = { x: token.x, y: token.y };
+
+    this.canvas = document.createElement("canvas");
+    this.ctx = this.canvas.getContext("2d");
+    this.texture = null;
+  }
+
+  async load() {
+    const { object, animations } = await instantiateModel(this.path);
+    if ( this.destroyed ) return;
+
+    this.scene = new THREE.Scene();
+    this.pivot = new THREE.Group();
+    this.pivot.add(object);
+    this.scene.add(this.pivot);
+    this.model = object;
+    this.height = object.userData.height ?? 1;
+    this.radius = object.userData.radius ?? 0.5;
+
+    // Luzes
+    this.hemi = new THREE.HemisphereLight(0xffffff, 0x444040, 1);
+    this.sun = new THREE.DirectionalLight(0xffffff, 1.6);
+    this.sun.position.set(-1.5, 3, 2);
+    this.scene.add(this.hemi, this.sun);
+
+    // Sombra de contato
+    this.shadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.1, 1.1),
+      new THREE.MeshBasicMaterial({ map: shadowTexture(), transparent: true, depthWrite: false })
+    );
+    this.shadow.rotation.x = -Math.PI / 2;
+    this.shadow.position.y = 0.002;
+    this.scene.add(this.shadow);
+
+    this.camera = new THREE.OrthographicCamera(-0.5, 0.5, 0.5, -0.5, 0.01, 100);
+
+    // Animações
+    this.mixer = animations.length ? new THREE.AnimationMixer(object) : null;
+    this.clips = animations;
+    this.currentAction = null;
+
+    this.applyOptions(this.options);
+    this.texture = PIXI.Texture.from(this.canvas);
+    this.ready = true;
+  }
+
+  /** Aplica opções do token e globais (escala, câmera, luz, animação). */
+  applyOptions(options) {
+    this.options = options;
+    if ( !this.scene ) return;
+    const scale = options.scale || 1;
+    this.pivot.scale.setScalar(scale); // o modelo em si já carrega a escala de normalização
+
+    const size = Math.max(this.token.document.width || 1, this.token.document.height || 1);
+    const res = Math.min(Math.round(getSetting("resolution") * Math.min(Math.max(size, 1), 2)), 2048);
+    if ( this.canvas.width !== res ) this.canvas.width = this.canvas.height = res;
+
+    // Câmera ortográfica inclinada; 90° = vista de cima.
+    const angle = Number.isFinite(options.cameraAngle) ? options.cameraAngle : getSetting("cameraAngle");
+    const theta = Math.min(Math.max(angle, 5), 90) * DEG;
+    // Enquadra o "cilindro" que envolve o modelo em qualquer rotação.
+    const h = this.height * scale;
+    const r = this.radius * scale;
+    const sin = Math.sin(theta), cos = Math.cos(theta);
+    const vMin = -r * sin;
+    const vMax = h * cos + r * sin;
+    const half = Math.max(r, (vMax - vMin) / 2) * 1.06 / (options.zoom || 1);
+    const vMid = (vMax + vMin) / 2;
+    Object.assign(this.camera, { left: -half, right: half, top: vMid + half, bottom: vMid - half });
+    this.camera.updateProjectionMatrix();
+    const dist = 10;
+    this.camera.position.set(0, dist * sin, dist * cos);
+    this.camera.up.set(0, 1, 0);
+    if ( theta >= 89.9 * DEG ) this.camera.up.set(0, 0, -1);
+    this.camera.lookAt(0, 0, 0);
+
+    this.hemi.intensity = getSetting("ambientLight");
+    this.sun.intensity = getSetting("sunLight");
+    this.shadow.visible = getSetting("shadow");
+    this.shadow.scale.setScalar(scale);
+
+    this.playState(this.moving ? "move" : "idle", true);
+    this.dirty = true;
+  }
+
+  /* ---------- Animação ---------- */
+
+  findClip(name, fallbackRegex) {
+    if ( !this.clips?.length ) return null;
+    if ( name === "-" ) return null; // "nenhuma"
+    if ( name ) return this.clips.find(c => c.name === name) ?? null;
+    return fallbackRegex ? (this.clips.find(c => fallbackRegex.test(c.name)) ?? null) : null;
+  }
+
+  playState(state, force = false) {
+    if ( !this.mixer ) return;
+    const idle = this.findClip(this.options.idleAnimation, /idle|stand|breath/i) ?? (this.options.idleAnimation ? null : this.clips[0]);
+    const move = this.findClip(this.options.moveAnimation, /walk|run|move/i);
+    const clip = (state === "move" && move) ? move : idle;
+    const next = clip ? this.mixer.clipAction(clip) : null;
+    if ( next === this.currentAction && !force ) return;
+
+    this.mixer.timeScale = this.options.animationSpeed || 1;
+    if ( next ) {
+      next.reset().setEffectiveWeight(1).fadeIn(CROSSFADE).play();
+      if ( this.currentAction && this.currentAction !== next ) this.currentAction.fadeOut(CROSSFADE);
+    } else if ( this.currentAction ) {
+      this.currentAction.fadeOut(CROSSFADE);
+    }
+    this.currentAction = next;
+    this.dirty = true;
+  }
+
+  get isAnimating() {
+    return !!(this.mixer && this.currentAction && getSetting("animate"));
+  }
+
+  /* ---------- Rotação e movimento ---------- */
+
+  setRotation(deg) {
+    if ( deg === this.rotation ) return;
+    this.rotation = deg;
+    this.faceYaw = null; // girar o token manualmente cancela o "olhar para onde anda"
+    this.dirty = true;
+  }
+
+  trackMovement(now) {
+    const { x, y } = this.token;
+    const dx = x - this.lastPos.x;
+    const dy = y - this.lastPos.y;
+    this.lastPos = { x, y };
+    if ( Math.hypot(dx, dy) > 0.25 ) {
+      this.lastMoveAt = now;
+      if ( this.options.autoFace ) {
+        this.faceYaw = Math.atan2(-dx, dy) / DEG;
+        this.dirty = true;
+      }
+    }
+    const moving = (now - this.lastMoveAt) < MOVE_HOLD_MS;
+    if ( moving !== this.moving ) {
+      this.moving = moving;
+      this.playState(moving ? "move" : "idle");
+    }
+  }
+
+  /* ---------- Render ---------- */
+
+  update(dtSeconds, now) {
+    if ( !this.ready ) return false;
+    this.trackMovement(now);
+    if ( this.isAnimating ) {
+      this.mixer.update(dtSeconds);
+      this.dirty = true;
+    }
+    return this.dirty;
+  }
+
+  render(renderer) {
+    const deg = this.faceYaw ?? this.rotation;
+    this.pivot.rotation.y = (-deg + (this.options.facing || 0)) * DEG;
+
+    const res = this.canvas.width;
+    renderer.setSize(res, res, false);
+    renderer.render(this.scene, this.camera);
+    this.ctx.clearRect(0, 0, res, res);
+    this.ctx.drawImage(renderer.domElement, 0, 0, res, res);
+    const base = this.texture.baseTexture ?? this.texture.source;
+    if ( base?.width !== res && base?.resource?.resize ) base.resource.resize(res, res);
+    base?.update?.();
+    this.texture.update?.();
+    this.dirty = false;
+  }
+
+  destroy() {
+    this.destroyed = true;
+    this.ready = false;
+    this.mixer?.stopAllAction();
+    this.shadow?.geometry.dispose();
+    this.shadow?.material.dispose();
+    // Geometrias e materiais do modelo são compartilhados pelo cache: não descartar aqui.
+    if ( this.texture && !this.texture.destroyed ) {
+      // Se o mesh ainda usa nossa textura, devolve a original antes de destruir.
+      const mesh = this.token.mesh;
+      if ( mesh && !mesh.destroyed && mesh.texture === this.texture ) {
+        mesh.texture = this.token.texture ?? PIXI.Texture.EMPTY;
+      }
+      this.texture.destroy(true);
+    }
+    this.canvas.width = this.canvas.height = 0;
+  }
+}
+
+/* -------------------------------------------- */
+
+export class TokenModelManager {
+  constructor() {
+    /** @type {Map<Token, TokenModel>} */
+    this.entries = new Map();
+    this.renderer = null;
+    this._accum = 0;
+    this._tick = this._tick.bind(this);
+    this._tickerAttached = false;
+  }
+
+  ensureRenderer() {
+    if ( this.renderer ) return this.renderer;
+    const canvasEl = document.createElement("canvas");
+    this.renderer = new THREE.WebGLRenderer({
+      canvas: canvasEl, alpha: true, antialias: true,
+      premultipliedAlpha: false, preserveDrawingBuffer: true
+    });
+    this.renderer.setPixelRatio(1);
+    this.renderer.setClearColor(0x000000, 0);
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    return this.renderer;
+  }
+
+  attachTicker() {
+    if ( this._tickerAttached || !canvas?.app?.ticker ) return;
+    canvas.app.ticker.add(this._tick);
+    this._tickerAttached = true;
+  }
+
+  detachTicker() {
+    if ( !this._tickerAttached ) return;
+    canvas.app?.ticker?.remove(this._tick);
+    this._tickerAttached = false;
+  }
+
+  /** Chamado em drawToken: cria, reaproveita ou remove o modelo do token. */
+  async sync(token) {
+    const options = getTokenOptions(token.document);
+    let entry = this.entries.get(token);
+
+    if ( !options.model ) {
+      if ( entry ) this.release(token);
+      return;
+    }
+
+    if ( entry && entry.path !== options.model ) {
+      this.release(token);
+      entry = null;
+    }
+
+    if ( !entry ) {
+      entry = new TokenModel(this, token, options);
+      this.entries.set(token, entry);
+      this.ensureRenderer();
+      this.attachTicker();
+      try {
+        await entry.load();
+      } catch ( err ) {
+        console.error(`${MODULE_ID} | Falha ao carregar ${options.model}`, err);
+        ui.notifications?.warn(game.i18n.format("TOKENS3D.LoadError", { path: options.model }));
+        this.entries.delete(token);
+        entry.destroy();
+        return;
+      }
+      if ( entry.destroyed || this.entries.get(token) !== entry ) return;
+    } else {
+      entry.applyOptions(options);
+    }
+
+    entry.rotation = token.document.lockRotation ? 0 : (token.document.rotation ?? 0);
+    entry.render(this.ensureRenderer());
+    this.applyTexture(token);
+  }
+
+  /** Troca a textura do mesh do token pela textura 3D. */
+  applyTexture(token) {
+    const entry = this.entries.get(token);
+    const mesh = token.mesh;
+    if ( !entry?.ready || !mesh || mesh.destroyed ) return;
+    if ( mesh.texture !== entry.texture ) {
+      mesh.texture = entry.texture;
+      token.renderFlags?.set({ refreshSize: true });
+    }
+  }
+
+  /** Chamado em refreshToken: captura a rotação exibida e trava o sprite em 0°. */
+  onRefresh(token, flags = {}) {
+    const entry = this.entries.get(token);
+    if ( !entry?.ready || !token.mesh ) return;
+    this.applyTexture(token);
+    const angle = token.mesh.angle;
+    if ( angle !== 0 ) {
+      entry.setRotation(angle);
+      token.mesh.angle = 0;
+    } else if ( flags.refreshRotation ) {
+      entry.setRotation(token.document.lockRotation ? 0 : (token.document.rotation ?? 0));
+    }
+  }
+
+  release(token) {
+    const entry = this.entries.get(token);
+    if ( !entry ) return;
+    this.entries.delete(token);
+    entry.destroy();
+    if ( !this.entries.size ) this.detachTicker();
+  }
+
+  releaseAll() {
+    for ( const token of [...this.entries.keys()] ) this.release(token);
+    this.detachTicker();
+  }
+
+  /** Reaplica configurações globais (luz, resolução, câmera) em todos os tokens. */
+  refreshAll() {
+    for ( const [token, entry] of this.entries ) {
+      if ( !entry.ready ) continue;
+      entry.applyOptions(getTokenOptions(token.document));
+    }
+  }
+
+  _tick() {
+    if ( !this.entries.size ) return;
+    const ticker = canvas.app.ticker;
+    const fps = getSetting("fps");
+    this._accum += ticker.deltaMS;
+    const frameMs = 1000 / fps;
+    if ( this._accum < frameMs ) {
+      // Mesmo sem renderizar, acompanha o movimento para não perder deslocamentos curtos.
+      return;
+    }
+    const dt = Math.min(this._accum, 250) / 1000;
+    this._accum = 0;
+    const now = performance.now();
+    const renderer = this.ensureRenderer();
+
+    for ( const [token, entry] of this.entries ) {
+      if ( token.destroyed ) { this.release(token); continue; }
+      const needs = entry.update(dt, now);
+      if ( !needs ) continue;
+      const visible = token.visible && token.mesh?.visible !== false && token.mesh?.worldVisible !== false;
+      if ( !visible ) continue;
+      entry.render(renderer);
+    }
+  }
+}

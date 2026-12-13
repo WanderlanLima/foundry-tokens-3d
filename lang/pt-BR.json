@@ -1,0 +1,41 @@
+{
+  "TOKENS3D": {
+    "LoadError": "Tokens 3D: não foi possível carregar o modelo {path}. Veja o console (F12).",
+    "Config": {
+      "Legend": "Modelo 3D",
+      "Model": "Arquivo do modelo",
+      "ModelHint": "GLB, glTF, FBX, OBJ ou STL. Deixe vazio para usar a imagem normal.",
+      "Browse": "Escolher arquivo",
+      "Loading": "Carregando…",
+      "Unsupported": "Formato não suportado.",
+      "LoadFailed": "Falha ao ler o arquivo.",
+      "NoAnimations": "Sem animações.",
+      "AnimCount": "{n} animação(ões) encontrada(s).",
+      "Scale": "Escala do modelo",
+      "ScaleHint": "1 = a base do modelo ocupa o quadrado do token.",
+      "Zoom": "Zoom da câmera",
+      "ZoomHint": "Acima de 1 aproxima (pode cortar partes altas).",
+      "Facing": "Correção de frente (graus)",
+      "FacingHint": "Use se o modelo olhar para o lado errado (ex.: 180).",
+      "CameraAngle": "Ângulo da câmera",
+      "CameraAngleHint": "90 = visto de cima; valores menores mostram mais a lateral. Vazio = padrão do mundo.",
+      "Global": "padrão",
+      "IdleAnimation": "Animação parada",
+      "MoveAnimation": "Animação ao andar",
+      "AnimAuto": "Automática",
+      "AnimNone": "Nenhuma",
+      "AnimationSpeed": "Velocidade da animação",
+      "AutoFace": "Virar para onde anda",
+      "AutoFaceHint": "O modelo gira na direção do movimento. Girar o token manualmente tem prioridade."
+    },
+    "Settings": {
+      "cameraAngle": { "Name": "Ângulo padrão da câmera", "Hint": "Inclinação da câmera em graus. 90 = vista de cima, 45 = isométrico." },
+      "shadow": { "Name": "Sombra sob o modelo", "Hint": "Desenha uma sombra suave sob os pés do modelo." },
+      "ambientLight": { "Name": "Luz ambiente", "Hint": "Intensidade da luz que ilumina o modelo por igual." },
+      "sunLight": { "Name": "Luz direcional", "Hint": "Intensidade da luz principal, que dá volume ao modelo." },
+      "resolution": { "Name": "Resolução dos tokens 3D", "Hint": "Tamanho da imagem gerada por token. Valores maiores ficam mais nítidos e pesam mais." },
+      "fps": { "Name": "Quadros por segundo", "Hint": "Limite de atualização das animações. Reduza se a mesa ficar lenta." },
+      "animate": { "Name": "Animar modelos", "Hint": "Desligue para congelar as animações e economizar desempenho." }
+    }
+  }
+}
