@@ -7,3 +7,6 @@ export { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 export { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
 export { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 export * as SkeletonUtils from "three/examples/jsm/utils/SkeletonUtils.js";
+export { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+export { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
+export { GLTFExporter } from "three/examples/jsm/exporters/GLTFExporter.js";

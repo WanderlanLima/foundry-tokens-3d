@@ -1,0 +1,645 @@
+/**
+ * Studio de pose: janela com o modelo em 3D onde se escolhe um osso, gira (ou move, no osso raiz)
+ * e salva a pose no token. Também exporta o modelo posado como .glb.
+ */
+import { THREE, OrbitControls, TransformControls, GLTFExporter } from "../vendor/three-bundle.js";
+import { instantiateModel } from "../model-cache.js";
+import { MODULE_ID, getTokenOptions } from "../settings.js";
+import {
+  boneKeyMap, captureState, restoreState, serializePose, applyPose, newPoseId
+} from "../pose-utils.js";
+import { updatePlaceableData } from "../doc-utils.js";
+
+const { ApplicationV2, DialogV2 } = foundry.applications.api;
+const DEG = Math.PI / 180;
+const UNDO_LIMIT = 60;
+
+const t = (key, data) => data
+  ? game.i18n.format(`TOKENS3D.Studio.${key}`, data)
+  : game.i18n.localize(`TOKENS3D.Studio.${key}`);
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+}[c]));
+
+export class PoseStudio extends ApplicationV2 {
+  /**
+   * @param {object} options
+   * @param {string} options.modelPath   Caminho do modelo.
+   * @param {object} options.tokenData   TokenDocument, TileDocument ou PrototypeToken.
+   * @param {Function} [options.onChange] Chamado com (poses, poseId) após salvar.
+   * @param {Function} [options.onModelExported] Chamado com o caminho do .glb exportado.
+   */
+  constructor(options = {}) {
+    super(options);
+    this.modelPath = options.modelPath;
+    this.tokenData = options.tokenData;
+    this.onChange = options.onChange;
+    this.onModelExported = options.onModelExported;
+    this.poses = { ...getTokenOptions(this.tokenData).poses };
+    this.currentPoseId = getTokenOptions(this.tokenData).pose || "";
+    this.selected = null;
+    this.undoStack = [];
+    this._closed = false;
+  }
+
+  static DEFAULT_OPTIONS = {
+    id: "tokens3d-studio-{id}",
+    classes: ["tokens3d-studio"],
+    tag: "div",
+    window: { title: "TOKENS3D.Studio.Title", icon: "fas fa-person-walking", resizable: true },
+    position: { width: 1060, height: 700 }
+  };
+
+  get title() {
+    const file = this.modelPath?.split("/").pop() ?? "";
+    return `${t("Title")} — ${file}`;
+  }
+
+  /* -------------------------------------------- */
+  /*  HTML                                        */
+  /* -------------------------------------------- */
+
+  async _renderHTML() {
+    return `
+    <div class="t3d-studio">
+      <div class="t3d-viewport">
+        <div class="t3d-toolbar">
+          <button type="button" data-action-t3d="rotate" class="active" data-tooltip="${t("RotateTip")}"><i class="fas fa-rotate"></i> ${t("Rotate")}</button>
+          <button type="button" data-action-t3d="translate" data-tooltip="${t("MoveTip")}"><i class="fas fa-arrows-up-down-left-right"></i> ${t("Move")}</button>
+          <span class="sep"></span>
+          <button type="button" data-action-t3d="toggle-bones" class="active"><i class="fas fa-bone"></i> ${t("ShowBones")}</button>
+          <button type="button" data-action-t3d="undo" data-tooltip="Ctrl+Z"><i class="fas fa-rotate-left"></i> ${t("Undo")}</button>
+          <button type="button" data-action-t3d="frame"><i class="fas fa-expand"></i> ${t("Frame")}</button>
+        </div>
+        <div class="t3d-canvas-host"></div>
+        <div class="t3d-status">${t("Loading")}</div>
+      </div>
+      <aside class="t3d-panel">
+        <section>
+          <h4>${t("Pose")}</h4>
+          <div class="t3d-row">
+            <select class="t3d-pose-select"></select>
+          </div>
+          <div class="t3d-row t3d-buttons">
+            <button type="button" data-action-t3d="new-pose"><i class="fas fa-plus"></i> ${t("New")}</button>
+            <button type="button" data-action-t3d="rename-pose"><i class="fas fa-pen"></i> ${t("Rename")}</button>
+            <button type="button" data-action-t3d="delete-pose"><i class="fas fa-trash"></i> ${t("Delete")}</button>
+          </div>
+        </section>
+        <section class="t3d-base">
+          <h4>${t("StartFrom")}</h4>
+          <div class="t3d-row">
+            <select class="t3d-clip"><option value="">${t("RestPose")}</option></select>
+          </div>
+          <div class="t3d-row">
+            <input type="range" class="t3d-time" min="0" max="1" step="0.01" value="0" disabled>
+            <span class="t3d-time-label">0.00s</span>
+          </div>
+          <p class="hint">${t("StartFromHint")}</p>
+        </section>
+        <section class="t3d-bone">
+          <h4>${t("SelectedBone")}: <span class="t3d-bone-name">—</span></h4>
+          ${["x", "y", "z"].map(a => `
+          <div class="t3d-row t3d-axis">
+            <label>${a.toUpperCase()}</label>
+            <input type="range" data-axis="${a}" min="-180" max="180" step="1" value="0" disabled>
+            <input type="number" data-axis-num="${a}" min="-180" max="180" step="1" value="0" disabled>
+          </div>`).join("")}
+          <div class="t3d-row t3d-buttons">
+            <button type="button" data-action-t3d="reset-bone"><i class="fas fa-eraser"></i> ${t("ResetBone")}</button>
+            <button type="button" data-action-t3d="reset-all"><i class="fas fa-person"></i> ${t("ResetAll")}</button>
+          </div>
+        </section>
+        <section class="t3d-bones-section">
+          <h4>${t("Bones")} <span class="t3d-bone-count"></span></h4>
+          <input type="search" class="t3d-filter" placeholder="${t("Filter")}">
+          <ul class="t3d-bone-list"></ul>
+        </section>
+        <footer class="t3d-footer">
+          <button type="button" data-action-t3d="save"><i class="fas fa-floppy-disk"></i> ${t("Save")}</button>
+          <button type="button" data-action-t3d="save-use" class="t3d-primary"><i class="fas fa-check"></i> ${t("SaveUse")}</button>
+          <button type="button" data-action-t3d="export"><i class="fas fa-file-export"></i> ${t("Export")}</button>
+        </footer>
+      </aside>
+    </div>`;
+  }
+
+  _replaceHTML(result, content) {
+    // A janela é montada uma única vez; o restante é atualizado direto no DOM.
+    if ( !this._built ) {
+      content.innerHTML = result;
+      this._built = true;
+    }
+  }
+
+  async _onFirstRender(context, options) {
+    await super._onFirstRender?.(context, options);
+    this.root = this.element.querySelector(".t3d-studio");
+    this._bindUI();
+    try {
+      await this._initScene();
+      this._setStatus(this.bones.size ? t("Hint") : t("NoSkeleton"));
+    } catch ( err ) {
+      console.error(`${MODULE_ID} |`, err);
+      this._setStatus(t("LoadFailed"));
+    }
+  }
+
+  /* -------------------------------------------- */
+  /*  Cena 3D                                     */
+  /* -------------------------------------------- */
+
+  async _initScene() {
+    const host = this.root.querySelector(".t3d-canvas-host");
+    const renderer = this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.setClearColor(0x2b2d31, 1);
+    host.append(renderer.domElement);
+
+    const scene = this.scene = new THREE.Scene();
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x404040, 1.3));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.8);
+    sun.position.set(-2, 4, 3);
+    scene.add(sun);
+    const grid = new THREE.GridHelper(4, 16, 0x666666, 0x3c3c3c);
+    scene.add(grid);
+
+    this.camera = new THREE.PerspectiveCamera(35, 1, 0.01, 100);
+    this.orbit = new OrbitControls(this.camera, renderer.domElement);
+    this.orbit.enableDamping = true;
+
+    const { object, animations } = await instantiateModel(this.modelPath);
+    if ( this._closed ) return;
+    this.model = object;
+    this.clips = animations;
+    this.height = object.userData.height ?? 1;
+    scene.add(object);
+    object.updateMatrixWorld(true);
+
+    this.bones = boneKeyMap(object);
+    this.rest = captureState(this.bones);
+    this.mixer = animations.length ? new THREE.AnimationMixer(object) : null;
+
+    // Linhas do esqueleto e "bolinhas" clicáveis nas juntas
+    this.skeletonHelper = new THREE.SkeletonHelper(object);
+    this.skeletonHelper.material.depthTest = false;
+    this.skeletonHelper.material.transparent = true;
+    this.skeletonHelper.renderOrder = 998;
+    scene.add(this.skeletonHelper);
+
+    this.handles = new THREE.Group();
+    const r = 0.014 * Math.max(1, this.height);
+    const geo = new THREE.SphereGeometry(r, 12, 8);
+    for ( const [key, bone] of this.bones ) {
+      const mat = new THREE.MeshBasicMaterial({ color: 0x7fd3ff, depthTest: false, transparent: true, opacity: 0.9 });
+      const m = new THREE.Mesh(geo, mat);
+      m.renderOrder = 999;
+      m.userData.boneKey = key;
+      m.userData.bone = bone;
+      this.handles.add(m);
+    }
+    scene.add(this.handles);
+
+    this.gizmo = new TransformControls(this.camera, renderer.domElement);
+    this.gizmo.setMode("rotate");
+    this.gizmo.setSpace("local");
+    this.gizmo.setSize(0.75);
+    this.gizmo.addEventListener("dragging-changed", ev => {
+      this.orbit.enabled = !ev.value;
+      if ( ev.value ) this._pushUndo();
+    });
+    this.gizmo.addEventListener("objectChange", () => this._syncBoneFields());
+    scene.add(this.gizmo.getHelper?.() ?? this.gizmo);
+
+    this._fillClipList();
+    this._fillPoseList();
+    this._fillBoneList();
+
+    // Abre na pose ativa do token, se houver.
+    if ( this.currentPoseId && this.poses[this.currentPoseId] ) applyPose(this.bones, this.poses[this.currentPoseId], this.rest);
+
+    this._frame();
+    this._resizeObserver = new ResizeObserver(() => this._resize());
+    this._resizeObserver.observe(host);
+    this._resize();
+
+    renderer.domElement.addEventListener("pointerdown", ev => this._onPointerDown(ev));
+    renderer.domElement.addEventListener("pointerup", ev => this._onPointerUp(ev));
+    this._loop = this._loop.bind(this);
+    requestAnimationFrame(this._loop);
+  }
+
+  _resize() {
+    const host = this.root?.querySelector(".t3d-canvas-host");
+    if ( !host || !this.renderer ) return;
+    const w = Math.max(host.clientWidth, 50), h = Math.max(host.clientHeight, 50);
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  _frame() {
+    const h = this.height;
+    this.orbit.target.set(0, h / 2, 0);
+    const dist = Math.max(h, 1) * 2.4;
+    this.camera.position.set(dist * 0.35, h * 0.75, dist);
+    this.orbit.update();
+  }
+
+  _loop() {
+    if ( this._closed ) return;
+    requestAnimationFrame(this._loop);
+    const tmp = new THREE.Vector3();
+    for ( const m of this.handles.children ) {
+      m.userData.bone.getWorldPosition(tmp);
+      m.position.copy(tmp);
+      const sel = m.userData.boneKey === this.selected;
+      m.material.color.setHex(sel ? 0xffb02e : 0x7fd3ff);
+      m.scale.setScalar(sel ? 1.5 : 1);
+    }
+    this.orbit.update();
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  /* -------------------------------------------- */
+  /*  Seleção                                     */
+  /* -------------------------------------------- */
+
+  _onPointerDown(ev) {
+    this._down = { x: ev.clientX, y: ev.clientY };
+  }
+
+  _onPointerUp(ev) {
+    // Clique (sem arrastar) seleciona; arrastar gira a câmera.
+    if ( !this._down || this.gizmo.dragging ) return;
+    const moved = Math.hypot(ev.clientX - this._down.x, ev.clientY - this._down.y);
+    this._down = null;
+    if ( moved > 4 || ev.button !== 0 ) return;
+    if ( this.gizmo.axis ) return; // clique no próprio gizmo
+
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(
+      ((ev.clientX - rect.left) / rect.width) * 2 - 1,
+      -((ev.clientY - rect.top) / rect.height) * 2 + 1
+    );
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.camera);
+
+    if ( this.handles.visible ) {
+      const hit = ray.intersectObjects(this.handles.children, false)[0];
+      if ( hit ) return this.select(hit.object.userData.boneKey);
+    }
+    const meshHit = ray.intersectObject(this.model, true).find(h => h.object.isMesh);
+    if ( meshHit ) {
+      const key = this._nearestBone(meshHit.point);
+      if ( key ) return this.select(key);
+    }
+    this.select(null);
+  }
+
+  /** Osso cujo segmento (osso → filho) passa mais perto do ponto clicado. */
+  _nearestBone(point) {
+    let best = null, bestD = Infinity;
+    const a = new THREE.Vector3(), b = new THREE.Vector3(), seg = new THREE.Line3(), c = new THREE.Vector3();
+    for ( const [key, bone] of this.bones ) {
+      bone.getWorldPosition(a);
+      const kids = bone.children.filter(k => k.isBone);
+      const ends = kids.length ? kids : [null];
+      for ( const kid of ends ) {
+        if ( kid ) kid.getWorldPosition(b); else b.copy(a);
+        seg.set(a, b);
+        seg.closestPointToPoint(point, true, c);
+        const d = c.distanceToSquared(point);
+        if ( d < bestD ) { bestD = d; best = key; }
+      }
+    }
+    return best;
+  }
+
+  select(key) {
+    this.selected = key;
+    const bone = key ? this.bones.get(key) : null;
+    if ( bone ) this.gizmo.attach(bone); else this.gizmo.detach();
+    const isRoot = bone && !bone.parent?.isBone;
+    const moveBtn = this.root.querySelector('[data-action-t3d="translate"]');
+    moveBtn.disabled = !isRoot;
+    if ( !isRoot && this.gizmo.getMode() === "translate" ) this._setMode("rotate");
+    this.root.querySelector(".t3d-bone-name").textContent = key ?? "—";
+    for ( const li of this.root.querySelectorAll(".t3d-bone-list li") ) {
+      li.classList.toggle("selected", li.dataset.key === key);
+      if ( li.dataset.key === key ) li.scrollIntoView({ block: "nearest" });
+    }
+    this._syncBoneFields();
+  }
+
+  _setMode(mode) {
+    this.gizmo.setMode(mode);
+    for ( const m of ["rotate", "translate"] ) {
+      this.root.querySelector(`[data-action-t3d="${m}"]`).classList.toggle("active", m === mode);
+    }
+  }
+
+  /* -------------------------------------------- */
+  /*  Painel                                      */
+  /* -------------------------------------------- */
+
+  _bindUI() {
+    this.root.addEventListener("click", ev => {
+      const btn = ev.target.closest("[data-action-t3d]");
+      if ( !btn || btn.disabled ) return;
+      ev.preventDefault();
+      this._onAction(btn.dataset.actionT3d, btn);
+    });
+
+    // Sliders de rotação
+    for ( const input of this.root.querySelectorAll("[data-axis], [data-axis-num]") ) {
+      input.addEventListener("pointerdown", () => this._pushUndo());
+      input.addEventListener("focus", () => { if ( input.type === "number" ) this._pushUndo(); });
+      input.addEventListener("input", () => this._onAxisInput(input));
+    }
+
+    // Ponto de partida (animação + tempo)
+    const clipSel = this.root.querySelector(".t3d-clip");
+    const time = this.root.querySelector(".t3d-time");
+    clipSel.addEventListener("change", () => {
+      this._pushUndo();
+      const clip = this.clips?.find(c => c.name === clipSel.value);
+      time.disabled = !clip;
+      time.max = clip ? clip.duration.toFixed(3) : 1;
+      time.value = 0;
+      this._applyBase();
+    });
+    time.addEventListener("pointerdown", () => this._pushUndo());
+    time.addEventListener("input", () => this._applyBase());
+
+    // Lista de poses
+    this.root.querySelector(".t3d-pose-select").addEventListener("change", ev => {
+      const id = ev.target.value;
+      this._pushUndo();
+      this.currentPoseId = id;
+      if ( id && this.poses[id] ) applyPose(this.bones, this.poses[id], this.rest);
+      this._syncBoneFields();
+    });
+
+    // Filtro de ossos
+    this.root.querySelector(".t3d-filter").addEventListener("input", ev => {
+      const q = ev.target.value.toLowerCase();
+      for ( const li of this.root.querySelectorAll(".t3d-bone-list li") ) {
+        li.hidden = q && !li.dataset.key.toLowerCase().includes(q);
+      }
+    });
+    this.root.querySelector(".t3d-bone-list").addEventListener("click", ev => {
+      const li = ev.target.closest("li[data-key]");
+      if ( li ) this.select(li.dataset.key);
+    });
+
+    // Atalhos
+    this.element.addEventListener("keydown", ev => {
+      if ( ev.target.matches("input[type=text], input[type=search], input[type=number]") ) return;
+      if ( (ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z" ) { ev.preventDefault(); this.undo(); }
+      else if ( ev.key.toLowerCase() === "r" ) this._setMode("rotate");
+      else if ( ev.key.toLowerCase() === "g" && !this.root.querySelector('[data-action-t3d="translate"]').disabled ) this._setMode("translate");
+      else if ( ev.key === "Escape" && this.selected ) { ev.stopPropagation(); this.select(null); }
+    });
+    this.element.tabIndex = -1;
+  }
+
+  async _onAction(action, btn) {
+    switch ( action ) {
+      case "rotate": return this._setMode("rotate");
+      case "translate": return this._setMode("translate");
+      case "toggle-bones": {
+        const on = !this.handles.visible;
+        this.handles.visible = this.skeletonHelper.visible = on;
+        btn.classList.toggle("active", on);
+        return;
+      }
+      case "undo": return this.undo();
+      case "frame": return this._frame();
+      case "reset-bone": {
+        if ( !this.selected ) return;
+        this._pushUndo();
+        const r = this.rest.get(this.selected);
+        const b = this.bones.get(this.selected);
+        b.quaternion.copy(r.q);
+        b.position.copy(r.p);
+        return this._syncBoneFields();
+      }
+      case "reset-all":
+        this._pushUndo();
+        restoreState(this.bones, this.rest);
+        return this._syncBoneFields();
+      case "new-pose":
+        this.currentPoseId = "";
+        this._fillPoseList();
+        return ui.notifications.info(t("NewPoseInfo"));
+      case "rename-pose": return this._renamePose();
+      case "delete-pose": return this._deletePose();
+      case "save": return this.savePose(false);
+      case "save-use": return this.savePose(true);
+      case "export": return this.exportGLB();
+    }
+  }
+
+  _fillClipList() {
+    const sel = this.root.querySelector(".t3d-clip");
+    for ( const c of this.clips ?? [] ) {
+      const o = document.createElement("option");
+      o.value = c.name;
+      o.textContent = c.name || "(sem nome)";
+      sel.append(o);
+    }
+    sel.disabled = !this.clips?.length;
+  }
+
+  _fillPoseList() {
+    const sel = this.root.querySelector(".t3d-pose-select");
+    sel.innerHTML = `<option value="">${t("UnsavedPose")}</option>` + Object.entries(this.poses)
+      .map(([id, p]) => `<option value="${id}" ${id === this.currentPoseId ? "selected" : ""}>${esc(p.name)}</option>`)
+      .join("");
+    sel.value = this.poses[this.currentPoseId] ? this.currentPoseId : "";
+  }
+
+  _fillBoneList() {
+    const list = this.root.querySelector(".t3d-bone-list");
+    const depth = b => { let d = 0, p = b.parent; while ( p?.isBone ) { d++; p = p.parent; } return d; };
+    list.innerHTML = [...this.bones].map(([key, b]) =>
+      `<li data-key="${esc(key)}" style="padding-left:${4 + Math.min(depth(b), 12) * 10}px">${esc(key)}</li>`).join("");
+    this.root.querySelector(".t3d-bone-count").textContent = `(${this.bones.size})`;
+  }
+
+  _syncBoneFields() {
+    const bone = this.selected ? this.bones.get(this.selected) : null;
+    for ( const a of ["x", "y", "z"] ) {
+      const v = bone ? Math.round(THREE.MathUtils.radToDeg(bone.rotation[a])) : 0;
+      for ( const sel of [`[data-axis="${a}"]`, `[data-axis-num="${a}"]`] ) {
+        const el = this.root.querySelector(sel);
+        el.disabled = !bone;
+        if ( document.activeElement !== el ) el.value = v;
+      }
+    }
+  }
+
+  _onAxisInput(input) {
+    const bone = this.selected ? this.bones.get(this.selected) : null;
+    if ( !bone ) return;
+    const axis = input.dataset.axis ?? input.dataset.axisNum;
+    const v = Number(input.value);
+    if ( !Number.isFinite(v) ) return;
+    bone.rotation[axis] = v * DEG;
+    const twin = this.root.querySelector(input.dataset.axis ? `[data-axis-num="${axis}"]` : `[data-axis="${axis}"]`);
+    twin.value = v;
+  }
+
+  _applyBase() {
+    const name = this.root.querySelector(".t3d-clip").value;
+    const time = Number(this.root.querySelector(".t3d-time").value);
+    this.root.querySelector(".t3d-time-label").textContent = `${time.toFixed(2)}s`;
+    restoreState(this.bones, this.rest);
+    const clip = this.clips?.find(c => c.name === name);
+    if ( clip && this.mixer ) {
+      const action = this.mixer.clipAction(clip);
+      action.reset().play();
+      this.mixer.setTime(time);
+      const snap = captureState(this.bones);
+      this.mixer.stopAllAction();
+      restoreState(this.bones, snap);
+    }
+    this._syncBoneFields();
+  }
+
+  /* -------------------------------------------- */
+  /*  Desfazer                                    */
+  /* -------------------------------------------- */
+
+  _pushUndo() {
+    if ( !this.bones ) return;
+    this.undoStack.push(captureState(this.bones));
+    if ( this.undoStack.length > UNDO_LIMIT ) this.undoStack.shift();
+  }
+
+  undo() {
+    const state = this.undoStack.pop();
+    if ( !state ) return;
+    restoreState(this.bones, state);
+    this._syncBoneFields();
+  }
+
+  /* -------------------------------------------- */
+  /*  Salvar / exportar                           */
+  /* -------------------------------------------- */
+
+  async _askName(title, value = "") {
+    const name = await DialogV2.prompt({
+      window: { title },
+      content: `<div class="form-group"><input type="text" name="poseName" value="${esc(value)}" autofocus></div>`,
+      ok: { label: t("Ok"), callback: (event, button) => button.form.elements.poseName.value.trim() },
+      rejectClose: false
+    });
+    return name || null;
+  }
+
+  async savePose(use) {
+    if ( !this.bones?.size ) return ui.notifications.warn(t("NoSkeleton"));
+    let id = this.currentPoseId;
+    let name = this.poses[id]?.name;
+    if ( !id || !this.poses[id] ) {
+      name = await this._askName(t("NamePose"), t("DefaultPoseName", { n: Object.keys(this.poses).length + 1 }));
+      if ( !name ) return;
+      id = newPoseId();
+    }
+    const data = serializePose(this.bones, this.rest, name);
+    const changes = { [`flags.${MODULE_ID}.poses.${id}`]: data };
+    if ( use ) changes[`flags.${MODULE_ID}.pose`] = id;
+    await updatePlaceableData(this.tokenData, changes);
+    this.poses[id] = data;
+    this.currentPoseId = id;
+    this._fillPoseList();
+    this.onChange?.(this.poses, use ? id : undefined);
+    ui.notifications.info(t(use ? "SavedUsed" : "Saved", { name }));
+  }
+
+  async _renamePose() {
+    const id = this.currentPoseId;
+    if ( !this.poses[id] ) return ui.notifications.warn(t("PickPoseFirst"));
+    const name = await this._askName(t("Rename"), this.poses[id].name);
+    if ( !name ) return;
+    await updatePlaceableData(this.tokenData, { [`flags.${MODULE_ID}.poses.${id}.name`]: name });
+    this.poses[id].name = name;
+    this._fillPoseList();
+    this.onChange?.(this.poses);
+  }
+
+  async _deletePose() {
+    const id = this.currentPoseId;
+    const pose = this.poses[id];
+    if ( !pose ) return ui.notifications.warn(t("PickPoseFirst"));
+    const ok = await DialogV2.confirm({
+      window: { title: t("Delete") },
+      content: `<p>${t("ConfirmDelete", { name: esc(pose.name) })}</p>`,
+      rejectClose: false
+    });
+    if ( !ok ) return;
+    // Apaga gravando null (funciona igual no v13 e no v14); quem lê ignora poses nulas.
+    const changes = { [`flags.${MODULE_ID}.poses.${id}`]: null };
+    if ( getTokenOptions(this.tokenData).pose === id ) changes[`flags.${MODULE_ID}.pose`] = "";
+    await updatePlaceableData(this.tokenData, changes);
+    delete this.poses[id];
+    this.currentPoseId = "";
+    this._fillPoseList();
+    this.onChange?.(this.poses, "");
+  }
+
+  /** Exporta o modelo (com a pose atual, esqueleto e animações) como .glb na mesma pasta do original. */
+  async exportGLB({ suffix, object } = {}) {
+    const FP = foundry.applications.apps?.FilePicker?.implementation ?? globalThis.FilePicker;
+    const poseName = this.poses[this.currentPoseId]?.name ?? t("UnsavedPose");
+    const slug = String(suffix ?? poseName).normalize("NFD").replace(/[̀-ͯ]/g, "")
+      .replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase() || "pose";
+    const parts = this.modelPath.split("/");
+    const file = parts.pop().replace(/\.[^.]+$/, "");
+    const dir = parts.join("/") || ".";
+    const fileName = `${file}-${slug}.glb`;
+
+    this._setStatus(t("Exporting"));
+    try {
+      // Exporta o conteúdo original (sem o invólucro de normalização do módulo).
+      const target = object ?? this.model.children[0] ?? this.model;
+      const glb = await new GLTFExporter().parseAsync(target, {
+        binary: true, animations: this.clips ?? [], onlyVisible: true
+      });
+      const blob = new File([glb], fileName, { type: "model/gltf-binary" });
+      const res = await FP.upload("data", dir, blob, {}, { notify: false });
+      const path = res?.path ?? `${dir}/${fileName}`;
+      this._setStatus(t("Exported", { path }));
+      ui.notifications.info(t("Exported", { path }));
+      this.onModelExported?.(path);
+      return path;
+    } catch ( err ) {
+      console.error(`${MODULE_ID} |`, err);
+      this._setStatus(t("ExportFailed"));
+      ui.notifications.error(t("ExportFailed"));
+    }
+  }
+
+  _setStatus(text) {
+    const el = this.root?.querySelector(".t3d-status");
+    if ( el ) el.textContent = text;
+  }
+
+  /* -------------------------------------------- */
+
+  async close(options) {
+    this._closed = true;
+    this._resizeObserver?.disconnect();
+    this.gizmo?.detach();
+    this.gizmo?.dispose?.();
+    this.orbit?.dispose();
+    this.mixer?.stopAllAction();
+    this.renderer?.dispose();
+    this.renderer?.forceContextLoss?.();
+    return super.close(options);
+  }
+}

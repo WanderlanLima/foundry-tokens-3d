@@ -10,7 +10,9 @@ export const TOKEN_DEFAULTS = {
   idleAnimation: "",
   moveAnimation: "",
   animationSpeed: 1,
-  autoFace: true
+  autoFace: true,
+  pose: "",
+  poses: {}
 };
 
 export function getSetting(key) {
@@ -35,7 +37,9 @@ export function getTokenOptions(doc) {
     idleAnimation: f.idleAnimation ?? "",
     moveAnimation: f.moveAnimation ?? "",
     animationSpeed: num(f.animationSpeed, 1),
-    autoFace: f.autoFace ?? TOKEN_DEFAULTS.autoFace
+    autoFace: f.autoFace ?? TOKEN_DEFAULTS.autoFace,
+    pose: f.pose ?? "",
+    poses: Object.fromEntries(Object.entries(f.poses ?? {}).filter(([, v]) => v?.bones))
   };
 }
 

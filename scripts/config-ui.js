@@ -4,6 +4,7 @@
  */
 import { MODULE_ID, getTokenOptions, getSetting } from "./settings.js";
 import { listAnimations, isSupportedModel } from "./model-cache.js";
+import { PoseStudio } from "./studio/pose-studio.js";
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
@@ -28,6 +29,12 @@ function numberField(name, label, value, { step = 0.05, min, max, placeholder = 
     </div>
     ${hint ? `<p class="hint">${hint}</p>` : ""}
   </div>`;
+}
+
+function poseOptions(poses, current) {
+  const opts = Object.entries(poses ?? {})
+    .map(([id, p]) => `<option value="${esc(id)}" ${id === current ? "selected" : ""}>${esc(p.name)}</option>`);
+  return `<option value="">${t("PoseNone")}</option>${opts.join("")}`;
 }
 
 function animationSelect(name, label, current) {
@@ -116,6 +123,14 @@ function injectConfig(app, html, kind) {
       step: 1, min: 5, max: 90,
       placeholder: `${getSetting("cameraAngle")}° (${t("Global")})`, hint: t("CameraAngleHint")
     })}
+    <div class="form-group">
+      <label>${t("Pose")}</label>
+      <div class="form-fields">
+        <select name="flags.${MODULE_ID}.pose" class="tokens3d-pose">${poseOptions(o.poses, o.pose)}</select>
+        <button type="button" class="tokens3d-studio-btn"><i class="fas fa-person-walking"></i> ${t("OpenStudio")}</button>
+      </div>
+      <p class="hint">${t("PoseHint")}</p>
+    </div>
     ${animationSelect("idleAnimation", t("IdleAnimation"), o.idleAnimation)}
     ${isTile ? "" : animationSelect("moveAnimation", t("MoveAnimation"), o.moveAnimation)}
     ${numberField("animationSpeed", t("AnimationSpeed"), o.animationSpeed, { min: 0, step: 0.1 })}
@@ -153,6 +168,27 @@ function injectConfig(app, html, kind) {
   input.addEventListener("change", () => {
     populateAnimations(fieldset, input.value.trim());
     if ( isTile && input.value.trim() ) ensureTilePlaceholder(root);
+  });
+
+  fieldset.querySelector(".tokens3d-studio-btn").addEventListener("click", ev => {
+    ev.preventDefault();
+    const path = input.value.trim();
+    if ( !path ) return ui.notifications.warn(t("ChooseModelFirst"));
+    const live = () => app.element?.querySelector?.(".tokens3d-config") ?? fieldset;
+    new PoseStudio({
+      modelPath: path,
+      tokenData: data,
+      onChange: (poses, useId) => {
+        const sel = live().querySelector("select.tokens3d-pose");
+        if ( !sel ) return;
+        const current = useId ?? sel.value;
+        sel.innerHTML = poseOptions(poses, current);
+      },
+      onModelExported: exported => {
+        const field = live().querySelector(`input[name="flags.${MODULE_ID}.model"]`);
+        if ( field ) ui.notifications.info(game.i18n.format("TOKENS3D.Config.ExportedHint", { path: exported }));
+      }
+    }).render(true);
   });
 
   if ( o.model ) populateAnimations(fieldset, o.model);

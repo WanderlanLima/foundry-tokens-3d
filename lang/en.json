@@ -27,7 +27,13 @@
       "AnimationSpeed": "Animation speed",
       "AutoFace": "Face movement direction",
       "AutoFaceHint": "The model turns toward where it moves. Manually rotating the token takes priority.",
-      "TileHint": "On tiles the model fills the tile rectangle and plays only the idle animation. If the tile has no image, the module uses Foundry's default cube as a fallback."
+      "TileHint": "On tiles the model fills the tile rectangle and plays only the idle animation. If the tile has no image, the module uses Foundry's default cube as a fallback.",
+      "Pose": "Pose",
+      "PoseNone": "None (use animation)",
+      "PoseHint": "Pose made in the Studio. It replaces the idle animation; the movement animation still plays while walking.",
+      "OpenStudio": "Studio",
+      "ChooseModelFirst": "Choose a model file before opening the Studio.",
+      "ExportedHint": "Model saved to {path}. To use it, put that path in \"Model file\"."
     },
     "Settings": {
       "cameraAngle": {
@@ -58,6 +64,47 @@
         "Name": "Animate models",
         "Hint": "Turn off to freeze animations and save performance."
       }
+    },
+    "Studio": {
+      "Title": "Pose Studio",
+      "Loading": "Loading model…",
+      "LoadFailed": "Could not load the model.",
+      "Hint": "Click a joint or a body part to pick a bone. Drag the rings to rotate. Drag the background to orbit, scroll to zoom.",
+      "NoSkeleton": "This model has no skeleton, so it can't be posed. The next version will let you create one by clicking on the model.",
+      "Rotate": "Rotate",
+      "RotateTip": "Rotate bone (R)",
+      "Move": "Move",
+      "MoveTip": "Move the root bone (G)",
+      "ShowBones": "Bones",
+      "Undo": "Undo",
+      "Frame": "Frame",
+      "Pose": "Pose",
+      "New": "New",
+      "Rename": "Rename",
+      "Delete": "Delete",
+      "StartFrom": "Start from",
+      "RestPose": "Rest pose",
+      "StartFromHint": "Pick an animation and a moment to start from and adjust on top of it.",
+      "SelectedBone": "Bone",
+      "ResetBone": "Reset bone",
+      "ResetAll": "Rest",
+      "Bones": "Bones",
+      "Filter": "Filter bones…",
+      "Save": "Save pose",
+      "SaveUse": "Save and use",
+      "Export": "Export .glb",
+      "UnsavedPose": "— new pose (unsaved) —",
+      "NewPoseInfo": "New pose: adjust the bones and click Save.",
+      "Ok": "OK",
+      "NamePose": "Pose name",
+      "DefaultPoseName": "Pose {n}",
+      "Saved": "Pose \"{name}\" saved.",
+      "SavedUsed": "Pose \"{name}\" saved and applied to the token.",
+      "PickPoseFirst": "Pick a saved pose first.",
+      "ConfirmDelete": "Delete the pose <b>{name}</b>? This can't be undone.",
+      "Exporting": "Exporting…",
+      "Exported": "Model saved to {path}",
+      "ExportFailed": "Failed to export the model (see console). File upload permission is required."
     }
   }
 }

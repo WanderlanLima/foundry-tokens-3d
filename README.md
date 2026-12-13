@@ -18,6 +18,7 @@ condições e HUD continuam funcionando como sempre.
 - **Câmera inclinada**: de 90° (vista de cima) até ângulos baixos que mostram a lateral do personagem.
 - **Animações**: uma animação parado e outra andando, com transição suave (detecta *Idle* e *Walk* sozinho).
 - **Vira para onde anda**: o modelo olha na direção do movimento.
+- **Studio de pose**: escolha os ossos com cliques, gire, salve várias poses por token e exporte o modelo posado.
 - **Tiles 3D**: móveis, árvores, estátuas e outros objetos do cenário também podem ser modelos.
 - **Sombra de contato** e iluminação ajustáveis.
 - **Leve**: um único contexto WebGL para todos os tokens; tokens parados não gastam processamento.
@@ -49,6 +50,22 @@ Depois ative **Tokens 3D** em *Gerenciar módulos* no seu mundo.
 | Animação parada / ao andar | Escolha entre as animações do arquivo |
 | Velocidade da animação | Acelera ou desacelera as animações |
 | Virar para onde anda | O modelo gira na direção do movimento |
+
+### Studio de pose
+
+Para modelos com esqueleto (GLB/FBX com *rig*, como os da Mixamo):
+
+1. Na seção **Modelo 3D**, clique em **Studio**.
+2. Clique numa junta (bolinha azul) ou direto numa parte do corpo para escolher o osso.
+3. Arraste os anéis para girar o osso, ou use os controles **X / Y / Z**. No osso raiz, **Mover** permite agachar ou deitar o modelo.
+4. Se quiser, em **Partir de**, escolha uma animação e um instante para começar dele.
+5. Clique em **Salvar e usar**. A pose passa a substituir a animação parada do token.
+
+Atalhos: **R** girar, **G** mover, **Ctrl+Z** desfazer, **Esc** soltar o osso.
+Cada token pode ter várias poses com nome; troque no campo **Pose** da configuração.
+**Exportar .glb** salva uma cópia do modelo já posado ao lado do arquivo original (exige permissão para enviar arquivos).
+
+![Studio de pose](docs/studio.png)
 
 ### Tiles 3D
 
@@ -96,7 +113,10 @@ scripts/
   model-cache.js     Carrega cada arquivo uma vez, normaliza o tamanho e cria cópias por token
   token-renderer.js  WebGLRenderer compartilhado; cada token tem cena, câmera e canvas próprios
   config-ui.js       Seção "Modelo 3D" na configuração de tokens e tiles
-  vendor/            three.js r187 + loaders (GLTF, FBX, OBJ, MTL, STL, Draco, Meshopt)
+  pose-utils.js      Captura, salva e aplica poses (chaves de osso, repouso)
+  doc-utils.js       Salva flags em tokens, tiles e no token protótipo do ator
+  studio/            Studio de pose (ApplicationV2 com cena three.js própria)
+  vendor/            three.js r187 + loaders, controles de câmera/gizmo e exportador glTF
 tools/three-entry.js Entrada do bundle do three.js
 ```
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.0 — 2026-12-13
+- **Studio de pose**: botão "Studio" na seção Modelo 3D (tokens, tokens protótipo e tiles).
+  - Clique numa junta ou numa parte do corpo para escolher o osso; gire com os anéis ou com os controles X/Y/Z.
+  - O osso raiz também pode ser movido (agachar, deitar).
+  - Comece da pose de repouso ou de qualquer instante de uma animação do modelo.
+  - Desfazer (Ctrl+Z), filtro de ossos, atalhos R (girar) e G (mover).
+  - Várias poses por token, com nome; escolha qual usar no campo "Pose".
+  - Exportar o modelo já posado como um novo .glb, na mesma pasta do original.
+- A pose substitui a animação parada; ao andar, a animação de movimento continua tocando.
+
 ## 1.1.0 — 2026-12-13
 - **Modelos 3D em tiles**: móveis, árvores, estátuas e outros objetos do cenário.
   Nova seção "Modelo 3D" na configuração do tile, com escala, zoom, frente, câmera e animação.

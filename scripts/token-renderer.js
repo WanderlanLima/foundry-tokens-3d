@@ -5,6 +5,7 @@
  */
 import { THREE } from "./vendor/three-bundle.js";
 import { instantiateModel } from "./model-cache.js";
+import { boneKeyMap, captureState, applyPose } from "./pose-utils.js";
 import { MODULE_ID, getSetting, getTokenOptions } from "./settings.js";
 
 const DEG = Math.PI / 180;
@@ -75,6 +76,8 @@ class PlaceableModel {
     this.model = object;
     this.height = object.userData.height ?? 1;
     this.radius = object.userData.radius ?? 0.5;
+    this.bones = boneKeyMap(object);
+    this.rest = captureState(this.bones);
 
     // Luzes
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x444040, 1);
@@ -160,8 +163,26 @@ class PlaceableModel {
     return fallbackRegex ? (this.clips.find(c => fallbackRegex.test(c.name)) ?? null) : null;
   }
 
+  /** Pose salva no Studio que substitui a animação parada (ou null). */
+  get activePose() {
+    const id = this.options.pose;
+    return (id && this.options.poses?.[id]) || null;
+  }
+
   playState(state, force = false) {
-    if ( !this.mixer ) return;
+    const pose = this.activePose;
+    if ( pose && (state !== "move" || !this.findClip(this.options.moveAnimation, /walk|run|move/i)) ) {
+      // Parado com pose: congela na pose salva.
+      if ( this.mixer ) this.mixer.stopAllAction();
+      this.currentAction = null;
+      applyPose(this.bones, pose, this.rest);
+      this.dirty = true;
+      return;
+    }
+    if ( !this.mixer ) {
+      if ( force ) { applyPose(this.bones, null, this.rest); this.dirty = true; }
+      return;
+    }
     const idle = this.findClip(this.options.idleAnimation, /idle|stand|breath/i) ?? (this.options.idleAnimation ? null : this.clips[0]);
     const move = this.findClip(this.options.moveAnimation, /walk|run|move/i);
     const clip = (state === "move" && move) ? move : idle;
