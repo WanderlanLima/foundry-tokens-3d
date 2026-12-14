@@ -10,7 +10,7 @@ import { loadImportedClips } from "./retarget.js";
 
 /** Assinatura das animações importadas (se mudar, o modelo é recarregado). */
 const animKey = options => JSON.stringify(options.animations ?? {});
-import { MODULE_ID, getSetting, getTokenOptions } from "./settings.js";
+import { MODULE_ID, getSetting, getTokenOptions, movementSpeedFor } from "./settings.js";
 
 const DEG = Math.PI / 180;
 /** Nomes típicos de animação parada / de locomoção (inglês e português). */
@@ -220,7 +220,14 @@ class PlaceableModel {
     const next = clip ? this.mixer.clipAction(clip) : null;
     if ( next === this.currentAction && !force ) return;
 
-    this.mixer.timeScale = this.options.animationSpeed || 1;
+    // Andando: a animação acompanha a velocidade do token (mais devagar = passos mais lentos).
+    let scale = this.options.animationSpeed || 1;
+    if ( state === "move" && move ) {
+      const speed = movementSpeedFor(this.token);
+      const base = globalThis.CONFIG?.Token?.movement?.defaultSpeed || 6;
+      if ( speed ) scale *= speed / base;
+    }
+    this.mixer.timeScale = scale;
     if ( next ) {
       next.reset().setEffectiveWeight(1).fadeIn(CROSSFADE).play();
       if ( this.currentAction && this.currentAction !== next ) this.currentAction.fadeOut(CROSSFADE);

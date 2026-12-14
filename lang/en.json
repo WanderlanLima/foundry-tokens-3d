@@ -34,7 +34,10 @@
       "OpenStudio": "Studio",
       "ChooseModelFirst": "Choose a model file before opening the Studio.",
       "ExportedHint": "Model saved to {path}. To use it, put that path in \"Model file\".",
-      "AnimOnlyFile": "This file is animation only (no mesh). It can't be used as the model: pick your character here and import the animation in the Studio."
+      "AnimOnlyFile": "This file is animation only (no mesh). It can't be used as the model: pick your character here and import the animation in the Studio.",
+      "MoveSpeed": "Walking speed (squares/s)",
+      "MoveSpeedHint": "How fast the token travels its path when dragged. Foundry's default is 6; use 2–4 for a slow walk. The walk animation follows the speed. Empty = module setting.",
+      "FoundryDefault": "Foundry default (6)"
     },
     "Settings": {
       "cameraAngle": {
@@ -64,6 +67,14 @@
       "animate": {
         "Name": "Animate models",
         "Hint": "Turn off to freeze animations and save performance."
+      },
+      "moveSpeed": {
+        "Name": "3D token movement speed",
+        "Hint": "Squares per second when dragging/moving a 3D token. 0 = Foundry default (6). Each token can have its own speed in the 3D Model section."
+      },
+      "moveSpeedAll": {
+        "Name": "Use this speed for all tokens",
+        "Hint": "Also applies the speed above to regular 2D tokens."
       }
     },
     "Studio": {

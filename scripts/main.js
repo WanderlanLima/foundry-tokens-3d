@@ -1,7 +1,7 @@
 /**
  * Tokens 3D — usa modelos .glb/.gltf/.fbx/.obj/.stl como tokens e tiles no Foundry VTT.
  */
-import { MODULE_ID, registerSettings } from "./settings.js";
+import { MODULE_ID, registerSettings, movementSpeedFor } from "./settings.js";
 import { TokenModelManager } from "./token-renderer.js";
 import { injectTokenConfig, injectTileConfig } from "./config-ui.js";
 import { clearModelCache, listAnimations, loadModel } from "./model-cache.js";
@@ -23,6 +23,27 @@ Hooks.once("init", () => {
       for ( const p of all ) p.renderFlags.set({ redraw: true });
     }
   };
+});
+
+/* Velocidade do token ao ser arrastado/movido */
+Hooks.once("setup", () => {
+  const TokenClass = foundry.canvas?.placeables?.Token ?? globalThis.Token;
+  const proto = TokenClass?.prototype;
+  if ( proto && typeof proto._getAnimationMovementSpeed === "function" ) {
+    const original = proto._getAnimationMovementSpeed;
+    proto._getAnimationMovementSpeed = function(...args) {
+      return movementSpeedFor(this) ?? original.apply(this, args);
+    };
+  } else {
+    // Versões sem esse método: passa a velocidade junto com a atualização da posição.
+    Hooks.on("preUpdateToken", (doc, changes, options) => {
+      if ( !("x" in changes || "y" in changes) ) return;
+      const speed = movementSpeedFor(doc.object);
+      if ( !speed ) return;
+      options.animation = { ...(options.animation ?? {}) };
+      options.animation.movementSpeed ??= speed;
+    });
+  }
 });
 
 /* Ciclo de vida de tokens e tiles no canvas */

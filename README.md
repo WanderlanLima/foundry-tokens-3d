@@ -52,6 +52,7 @@ Depois ative **Tokens 3D** em *Gerenciar módulos* no seu mundo.
 | Animação parada / ao andar | Escolha entre as animações do arquivo |
 | Velocidade da animação | Acelera ou desacelera as animações |
 | Virar para onde anda | O modelo gira na direção do movimento |
+| Velocidade ao andar | Quadrados por segundo ao arrastar o token (padrão do Foundry: 6). A animação de andar acompanha |
 
 ### Studio de pose
 
@@ -117,7 +118,7 @@ Em tiles ficam disponíveis escala, zoom, correção de frente, ângulo da câme
 
 ### Configurações do módulo
 
-- **Mundo (Mestre):** ângulo padrão da câmera, sombra, luz ambiente e luz direcional.
+- **Mundo (Mestre):** ângulo padrão da câmera, sombra, luz ambiente, luz direcional e velocidade de movimento dos tokens 3D (opcionalmente de todos os tokens).
 - **Cada jogador:** resolução dos tokens, quadros por segundo e liga/desliga das animações.
   Em computadores mais fracos, use 256–384 px e 15–20 FPS.
 

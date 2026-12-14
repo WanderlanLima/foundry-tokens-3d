@@ -141,6 +141,10 @@ function injectConfig(app, html, kind) {
     ${animationSelect("idleAnimation", t("IdleAnimation"), o.idleAnimation)}
     ${isTile ? "" : animationSelect("moveAnimation", t("MoveAnimation"), o.moveAnimation)}
     ${numberField("animationSpeed", t("AnimationSpeed"), o.animationSpeed, { min: 0, step: 0.1 })}
+    ${isTile ? "" : numberField("moveSpeed", t("MoveSpeed"), o.moveSpeed, {
+      step: 0.5, min: 0, placeholder: getSetting("moveSpeed") > 0 ? `${getSetting("moveSpeed")} (${t("Global")})` : t("FoundryDefault"),
+      hint: t("MoveSpeedHint")
+    })}
     ${isTile ? `<p class="hint">${t("TileHint")}</p>` : `
     <div class="form-group">
       <label>${t("AutoFace")}</label>

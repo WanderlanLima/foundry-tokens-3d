@@ -11,6 +11,7 @@ export const TOKEN_DEFAULTS = {
   moveAnimation: "",
   animationSpeed: 1,
   autoFace: true,
+  moveSpeed: null,
   pose: "",
   poses: {},
   animations: {}
@@ -39,6 +40,7 @@ export function getTokenOptions(doc) {
     moveAnimation: f.moveAnimation ?? "",
     animationSpeed: num(f.animationSpeed, 1),
     autoFace: f.autoFace ?? TOKEN_DEFAULTS.autoFace,
+    moveSpeed: num(f.moveSpeed, null),
     pose: f.pose ?? "",
     poses: Object.fromEntries(Object.entries(f.poses ?? {}).filter(([, v]) => v?.bones)),
     // Animações importadas: { id: { name, path, clip, inPlace } } (apagadas ficam null)
@@ -68,6 +70,11 @@ export function registerSettings(onChange) {
     scope: "world", type: Number, default: 1.6,
     range: { min: 0, max: 5, step: 0.1 }
   });
+  reg("moveSpeed", {
+    scope: "world", type: Number, default: 0,
+    range: { min: 0, max: 15, step: 0.5 }
+  });
+  reg("moveSpeedAll", { scope: "world", type: Boolean, default: false });
   reg("resolution", {
     scope: "client", type: Number, default: 512,
     choices: { 256: "256 px", 384: "384 px", 512: "512 px", 768: "768 px", 1024: "1024 px" }
@@ -77,4 +84,18 @@ export function registerSettings(onChange) {
     range: { min: 5, max: 60, step: 5 }
   });
   reg("animate", { scope: "client", type: Boolean, default: true });
+}
+
+/**
+ * Velocidade da animação de movimento (quadrados por segundo) para um token, ou null para deixar o
+ * Foundry decidir. Ordem: valor do próprio token > valor global (tokens 3D, ou todos se marcado).
+ */
+export function movementSpeedFor(token) {
+  const doc = token?.document;
+  if ( !doc ) return null;
+  const o = getTokenOptions(doc);
+  if ( o.moveSpeed > 0 ) return o.moveSpeed;
+  const global = Number(getSetting("moveSpeed")) || 0;
+  if ( global > 0 && (o.model || getSetting("moveSpeedAll")) ) return global;
+  return null;
 }

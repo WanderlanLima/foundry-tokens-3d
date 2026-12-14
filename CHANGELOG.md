@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.0 — 2026-12-14
+- **Velocidade de movimento ajustável** (quadrados por segundo) ao arrastar ou mover o token:
+  - Configuração do módulo: velocidade para todos os tokens 3D (0 = padrão do Foundry, 6), com opção de aplicar também aos tokens 2D.
+  - Por token: campo "Velocidade ao andar" na seção Modelo 3D.
+- A animação de andar acompanha a velocidade: token mais lento = passos mais lentos (sem "deslizar").
+
 ## 1.5.0 — 2026-12-14
 - **Animação parada certa**: no modo "Automática", a animação parada só usa animações com nome de parado
   (idle, stand, parado, respirar...). Animações de andar/correr e as importadas nunca viram "parado" sozinhas;

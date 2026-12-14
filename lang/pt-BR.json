@@ -34,7 +34,10 @@
       "OpenStudio": "Studio",
       "ChooseModelFirst": "Escolha um arquivo de modelo antes de abrir o Studio.",
       "ExportedHint": "Modelo salvo em {path}. Para usá-lo, coloque esse caminho em \"Arquivo do modelo\".",
-      "AnimOnlyFile": "Este arquivo é só animação (sem malha). Ele não serve como modelo: escolha o seu personagem aqui e importe a animação pelo Studio."
+      "AnimOnlyFile": "Este arquivo é só animação (sem malha). Ele não serve como modelo: escolha o seu personagem aqui e importe a animação pelo Studio.",
+      "MoveSpeed": "Velocidade ao andar (quadrados/s)",
+      "MoveSpeedHint": "Rapidez com que o token percorre o caminho ao ser arrastado. O padrão do Foundry é 6; use 2–4 para andar devagar. A animação de andar acompanha a velocidade. Vazio = valor das configurações do módulo.",
+      "FoundryDefault": "padrão do Foundry (6)"
     },
     "Settings": {
       "cameraAngle": {
@@ -64,6 +67,14 @@
       "animate": {
         "Name": "Animar modelos",
         "Hint": "Desligue para congelar as animações e economizar desempenho."
+      },
+      "moveSpeed": {
+        "Name": "Velocidade de movimento dos tokens 3D",
+        "Hint": "Quadrados por segundo ao arrastar/mover um token 3D. 0 = padrão do Foundry (6). Cada token pode ter a própria velocidade na seção Modelo 3D."
+      },
+      "moveSpeedAll": {
+        "Name": "Usar essa velocidade em todos os tokens",
+        "Hint": "Aplica a velocidade acima também aos tokens 2D comuns."
       }
     },
     "Studio": {
