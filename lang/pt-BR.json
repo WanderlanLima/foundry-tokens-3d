@@ -197,6 +197,7 @@
       }
     },
     "NoMesh": "Tokens 3D: {path} não tem malha, só ossos/animação (por exemplo, um FBX da Mixamo baixado \"Without Skin\"). O token continua com a imagem normal. Para usar a animação, abra o Studio do token e use \"Importar (Mixamo)\".",
-    "AnimationHidden": "Tokens 3D: uma animação ou pose fez o modelo sair do quadro do token. Ela foi desligada nesse token e o modelo voltou à pose de repouso. Veja o console (F12) para detalhes."
+    "AnimationHidden": "Tokens 3D: uma animação ou pose fez o modelo sair do quadro do token. Ela foi desligada nesse token e o modelo voltou à pose de repouso. Veja o console (F12) para detalhes.",
+    "RenderError": "Tokens 3D: um modelo 3D deu erro ao ser desenhado e o token voltou para a imagem normal. Veja o console (F12) para detalhes."
   }
 }

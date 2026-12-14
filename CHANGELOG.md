@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.2 — 2026-12-14
+- **Celular/tablet**: se o navegador perder o contexto 3D (pouca memória de vídeo, comum ao carregar FBX grandes),
+  os tokens mantêm o último quadro em vez de sumir, e o renderizador é recriado sozinho.
+- Um erro ao animar ou desenhar um token não trava mais os outros tokens nem o Foundry: aquele token volta
+  para a imagem 2D, com aviso e detalhes no console.
+- Corrigido: um segundo redesenho do token enquanto o modelo ainda carregava podia dar erro.
+
 ## 1.4.1 — 2026-12-14
 - **Token não fica mais invisível**:
   - Arquivo só de animação (FBX da Mixamo "Without Skin") no campo "Arquivo do modelo" agora gera um aviso

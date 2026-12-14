@@ -2,7 +2,7 @@
   "id": "tokens-3d",
   "title": "Tokens 3D (GLB, glTF, FBX, OBJ, STL)",
   "description": "Use modelos 3D (.glb, .gltf, .fbx, .obj, .stl) como tokens e tiles, com rotação, animações e câmera inclinada.",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "authors": [
     {
       "name": "Wanderlan Lima",
@@ -34,7 +34,7 @@
   "license": "MIT",
   "url": "https://github.com/WanderlanLima/foundry-tokens-3d",
   "manifest": "https://github.com/WanderlanLima/foundry-tokens-3d/releases/latest/download/module.json",
-  "download": "https://github.com/WanderlanLima/foundry-tokens-3d/releases/download/v1.4.1/module.zip",
+  "download": "https://github.com/WanderlanLima/foundry-tokens-3d/releases/download/v1.4.2/module.zip",
   "readme": "https://github.com/WanderlanLima/foundry-tokens-3d#readme",
   "bugs": "https://github.com/WanderlanLima/foundry-tokens-3d/issues",
   "changelog": "https://github.com/WanderlanLima/foundry-tokens-3d/blob/main/CHANGELOG.md"

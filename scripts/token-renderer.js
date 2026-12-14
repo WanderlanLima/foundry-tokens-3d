@@ -264,6 +264,9 @@ class PlaceableModel {
   }
 
   render(renderer) {
+    // Sem contexto WebGL (celular sem memória de vídeo, por exemplo): mantém o último quadro bom
+    // em vez de desenhar um quadro vazio (que deixaria o token invisível).
+    if ( this.manager.isContextLost() ) { this.dirty = true; return; }
     const deg = this.faceYaw ?? this.rotation;
     this.pivot.rotation.y = (-deg + (this.options.facing || 0)) * DEG;
 
@@ -362,7 +365,58 @@ export class TokenModelManager {
     this.renderer.setPixelRatio(1);
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.contextLost = false;
+    canvasEl.addEventListener("webglcontextlost", () => {
+      console.warn(`${MODULE_ID} | Contexto WebGL perdido (pouca memória de vídeo?). Os tokens 3D mantêm o último quadro.`);
+      this.contextLost = true;
+      // Se o navegador não devolver o contexto logo, cria outro renderizador.
+      clearTimeout(this._recreateTimer);
+      this._recreateTimer = setTimeout(() => this._recreateRenderer(), 1500);
+    });
+    canvasEl.addEventListener("webglcontextrestored", () => {
+      clearTimeout(this._recreateTimer);
+      this.contextLost = false;
+      this._markAllDirty();
+    });
     return this.renderer;
+  }
+
+  isContextLost() {
+    if ( !this.renderer ) return false;
+    if ( this.contextLost ) return true;
+    try { return this.renderer.getContext().isContextLost(); } catch { return true; }
+  }
+
+  _recreateRenderer() {
+    if ( !this.contextLost ) return;
+    console.warn(`${MODULE_ID} | Recriando o renderizador 3D.`);
+    try { this.renderer?.dispose(); } catch { /* contexto já perdido */ }
+    this.renderer = null;
+    this.ensureRenderer();
+    this._markAllDirty();
+  }
+
+  _markAllDirty() {
+    for ( const entry of this.entries.values() ) {
+      entry.dirty = true;
+      entry.checkFrames = Math.max(entry.checkFrames ?? 0, 2);
+    }
+  }
+
+  /** Um token deu erro ao animar/desenhar: para de atualizá-lo e devolve a imagem 2D. */
+  _fail(token, entry, err) {
+    if ( entry.failed ) return;
+    entry.failed = true;
+    console.error(`${MODULE_ID} | Erro ao desenhar o modelo 3D de "${token.name ?? token.id}"; voltando à imagem 2D.`, err);
+    const mesh = token.mesh;
+    if ( mesh && !mesh.destroyed && mesh.texture === entry.texture ) {
+      const original = entry.originalTexture && !entry.originalTexture.destroyed ? entry.originalTexture : token.texture;
+      if ( original ) mesh.texture = original;
+    }
+    if ( !this._warnedFail ) {
+      this._warnedFail = true;
+      ui.notifications?.warn(game.i18n.localize("TOKENS3D.RenderError"));
+    }
   }
 
   attachTicker() {
@@ -409,20 +463,27 @@ export class TokenModelManager {
       }
       if ( entry.destroyed || this.entries.get(token) !== entry ) return;
     } else {
+      // Ainda carregando (outro redesenho chegou antes): o carregamento em andamento termina o serviço.
+      if ( !entry.ready ) return;
       entry.applyOptions(options);
     }
 
     entry.rotation = token.document.lockRotation ? 0 : (token.document.rotation ?? 0);
     entry.lastPos = { x: token.x, y: token.y };
-    entry.render(this.ensureRenderer());
-    this.applyTexture(token);
+    try {
+      entry.failed = false;
+      entry.render(this.ensureRenderer());
+      this.applyTexture(token);
+    } catch ( err ) {
+      this._fail(token, entry, err);
+    }
   }
 
   /** Troca a textura do mesh pela textura 3D. */
   applyTexture(token) {
     const entry = this.entries.get(token);
     const mesh = token.mesh;
-    if ( !entry?.ready || !mesh || mesh.destroyed ) return;
+    if ( !entry?.ready || entry.failed || !mesh || mesh.destroyed ) return;
     if ( mesh.texture !== entry.texture ) {
       if ( mesh.texture && mesh.texture !== PIXI.Texture.EMPTY ) entry.originalTexture = mesh.texture;
       mesh.texture = entry.texture;
@@ -483,11 +544,17 @@ export class TokenModelManager {
 
     for ( const [token, entry] of this.entries ) {
       if ( token.destroyed ) { this.release(token); continue; }
-      const needs = entry.update(dt, now);
-      if ( !needs ) continue;
-      const visible = token.visible && token.mesh?.visible !== false && token.mesh?.worldVisible !== false;
-      if ( !visible ) continue;
-      entry.render(renderer);
+      if ( entry.failed || !entry.ready ) continue;
+      // Um erro aqui não pode travar o ticker do Foundry nem os outros tokens.
+      try {
+        const needs = entry.update(dt, now);
+        if ( !needs ) continue;
+        const visible = token.visible && token.mesh?.visible !== false && token.mesh?.worldVisible !== false;
+        if ( !visible ) continue;
+        entry.render(renderer);
+      } catch ( err ) {
+        this._fail(token, entry, err);
+      }
     }
   }
 }

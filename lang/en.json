@@ -197,6 +197,7 @@
       }
     },
     "NoMesh": "Tokens 3D: {path} has no mesh, only bones/animation (for example a Mixamo FBX downloaded \"Without Skin\"). The token keeps its regular image. To use the animation, open the token's Studio and use \"Import (Mixamo)\".",
-    "AnimationHidden": "Tokens 3D: an animation or pose moved the model out of the token frame. It was turned off for that token and the model went back to its rest pose. See the console (F12) for details."
+    "AnimationHidden": "Tokens 3D: an animation or pose moved the model out of the token frame. It was turned off for that token and the model went back to its rest pose. See the console (F12) for details.",
+    "RenderError": "Tokens 3D: a 3D model failed to draw and the token went back to its regular image. See the console (F12) for details."
   }
 }
