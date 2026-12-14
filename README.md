@@ -19,6 +19,7 @@ condições e HUD continuam funcionando como sempre.
 - **Animações**: uma animação parado e outra andando, com transição suave (detecta *Idle* e *Walk* sozinho).
 - **Vira para onde anda**: o modelo olha na direção do movimento.
 - **Studio de pose**: escolha os ossos com cliques, gire, salve várias poses por token e exporte o modelo posado.
+- **Animações da Mixamo**: importe animações (andar, atacar, lançar magia...) para o seu modelo, mesmo com esqueleto diferente.
 - **Criar esqueleto com cliques**: modelos sem esqueleto (STL, OBJ, GLB estático) ganham ossos marcando as juntas.
 - **Tiles 3D**: móveis, árvores, estátuas e outros objetos do cenário também podem ser modelos.
 - **Sombra de contato** e iluminação ajustáveis.
@@ -86,6 +87,20 @@ roupas largas, capas e cabelo podem esticar nas juntas. Para personagens princip
 
 ![Criando um esqueleto](docs/rig.png)
 
+### Animações da Mixamo
+
+1. Em [mixamo.com](https://www.mixamo.com) (grátis, com conta Adobe), escolha a animação e clique em **Download** com:
+   **Format: FBX Binary**, **Skin: Without Skin**, **30 fps**. Em animações de andar/correr, marque **In Place**.
+2. Envie o `.fbx` para a pasta de dados do Foundry.
+3. No **Studio** do token, seção **Animações**, clique em **Importar (Mixamo)**, escolha o arquivo e dê um nome.
+4. Toque em ▶ para testar. Depois escolha a animação em **Animação parada** ou **Animação ao andar** na configuração do token.
+
+Funciona com modelos que já vieram da Mixamo e com qualquer esqueleto **humanoide**, inclusive os criados pelo
+"Criar esqueleto". O modelo precisa estar de frente (+Z). Dedos só são copiados quando o esqueleto é o mesmo da animação.
+Deixe **No lugar** marcado: o token já anda pelo grid, então o deslocamento da animação é removido.
+
+![Animação importada em um modelo em pose T e outro em pose A](docs/animacoes.png)
+
 ### Tiles 3D
 
 1. Crie um tile normalmente (a imagem pode ficar vazia; o módulo coloca o cubo do Foundry como reserva).
@@ -133,6 +148,7 @@ scripts/
   token-renderer.js  WebGLRenderer compartilhado; cada token tem cena, câmera e canvas próprios
   config-ui.js       Seção "Modelo 3D" na configuração de tokens e tiles
   pose-utils.js      Captura, salva e aplica poses (chaves de osso, repouso)
+  retarget.js        Importa animações de outro esqueleto (Mixamo): liga ossos e adapta cada quadro
   doc-utils.js       Salva flags em tokens, tiles e no token protótipo do ator
   studio/            Studio de pose e criação de esqueleto (auto-rig.js: moldes, pontos internos, pesos)
   vendor/            three.js r187 + loaders, controles de câmera/gizmo e exportador glTF

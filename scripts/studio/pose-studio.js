@@ -11,6 +11,7 @@ import {
 } from "../pose-utils.js";
 import { updatePlaceableData } from "../doc-utils.js";
 import { RIG_TEMPLATES, rigSteps, mirrorPoints, pickInteriorPoint, buildRig, hasSkin } from "./auto-rig.js";
+import { getImportedClip, listSourceClips } from "../retarget.js";
 
 const { ApplicationV2, DialogV2 } = foundry.applications.api;
 const DEG = Math.PI / 180;
@@ -47,6 +48,8 @@ export class PoseStudio extends ApplicationV2 {
     this.tokenData = options.tokenData;
     this.onChange = options.onChange;
     this.onModelExported = options.onModelExported;
+    this.onAnimationsChanged = options.onAnimationsChanged;
+    this.imported = { ...getTokenOptions(options.tokenData).animations };
     this.poses = { ...getTokenOptions(this.tokenData).poses };
     this.currentPoseId = getTokenOptions(this.tokenData).pose || "";
     this.selected = null;
@@ -161,6 +164,16 @@ export class PoseStudio extends ApplicationV2 {
             <button type="button" data-action-t3d="reset-all"><i class="fas fa-person"></i> ${t("ResetAll")}</button>
           </div>
         </section>
+        <section class="t3d-anims">
+          <h4>${t("Anim.Title")} <span class="t3d-anim-count"></span></h4>
+          <ul class="t3d-anim-list"></ul>
+          <label class="t3d-row t3d-check"><input type="checkbox" class="t3d-anim-inplace" checked> ${t("Anim.InPlace")}</label>
+          <div class="t3d-row t3d-buttons">
+            <button type="button" data-action-t3d="anim-stop" disabled><i class="fas fa-stop"></i> ${t("Anim.Stop")}</button>
+            <button type="button" data-action-t3d="anim-import" class="t3d-primary"><i class="fas fa-file-import"></i> ${t("Anim.Import")}</button>
+          </div>
+          <p class="hint">${t("Anim.Hint")}</p>
+        </section>
         <section class="t3d-bones-section">
           <h4>${t("Bones")} <span class="t3d-bone-count"></span></h4>
           <input type="search" class="t3d-filter" placeholder="${t("Filter")}">
@@ -226,12 +239,14 @@ export class PoseStudio extends ApplicationV2 {
     const { object, animations } = await instantiateModel(this.modelPath);
     if ( this._closed ) return;
     this.model = object;
-    this.clips = animations;
+    this.fileClips = animations;
+    this.importedClips = new Map();
+    this.clips = [...animations];
     this.height = object.userData.height ?? 1;
     scene.add(object);
     object.updateMatrixWorld(true);
 
-    this.mixer = animations.length ? new THREE.AnimationMixer(object) : null;
+    this.mixer = new THREE.AnimationMixer(object);
     this.handles = new THREE.Group();
     scene.add(this.handles);
     this.rigGroup = new THREE.Group();
@@ -252,7 +267,9 @@ export class PoseStudio extends ApplicationV2 {
     });
     scene.add(this.gizmo.getHelper?.() ?? this.gizmo);
 
+    await this._loadImported();
     this._fillClipList();
+    this._fillAnimList();
     this._fillPoseList();
     this.root.querySelector(".t3d-rig-btn").hidden = hasSkin(object);
 
@@ -347,9 +364,12 @@ export class PoseStudio extends ApplicationV2 {
     this.orbit.update();
   }
 
-  _loop() {
+  _loop(now) {
     if ( this._closed ) return;
     requestAnimationFrame(this._loop);
+    const dt = Math.min(((now ?? 0) - (this._lastNow ?? now ?? 0)) / 1000, 0.1);
+    this._lastNow = now;
+    if ( this.playing ) this.mixer.update(dt > 0 ? dt : 0);
     const tmp = new THREE.Vector3();
     for ( const m of this.handles.children ) {
       m.userData.bone.getWorldPosition(tmp);
@@ -431,6 +451,7 @@ export class PoseStudio extends ApplicationV2 {
   }
 
   select(key) {
+    if ( key && this.playing ) this._stopClip();
     this.selected = key;
     const bone = key ? this.bones.get(key) : null;
     if ( bone ) this.gizmo.attach(bone); else this.gizmo.detach();
@@ -507,6 +528,17 @@ export class PoseStudio extends ApplicationV2 {
       if ( li ) this.select(li.dataset.key);
     });
 
+    // Lista de animações: tocar / apagar
+    this.root.querySelector(".t3d-anim-list").addEventListener("click", ev => {
+      const play = ev.target.closest("[data-anim-play]");
+      const del = ev.target.closest("[data-anim-del]");
+      if ( del ) return this._deleteAnimation(del.dataset.animDel);
+      if ( !play ) return;
+      const [kind, ref] = play.dataset.animPlay.split(":");
+      const clip = kind === "file" ? this.fileClips[Number(ref)] : this.importedClips.get(ref);
+      if ( this.playing === clip ) this._stopClip(); else this._playClip(clip);
+    });
+
     // Criação de esqueleto
     this.root.querySelector(".t3d-rig-template").addEventListener("change", () => this._rigReset());
     this.root.querySelector(".t3d-rig-mirror").addEventListener("change", () => this._rigReset(true));
@@ -548,6 +580,8 @@ export class PoseStudio extends ApplicationV2 {
       case "view-front": return this._frame("front");
       case "view-side": return this._frame("side");
       case "rig-mode": return this._enterRigMode();
+      case "anim-import": return this._importAnimation();
+      case "anim-stop": return this._stopClip();
       case "rig-back": return this._rigBack();
       case "rig-delete": return this._rigDelete();
       case "rig-skip": return this._rigAdvance(true);
@@ -582,6 +616,8 @@ export class PoseStudio extends ApplicationV2 {
 
   _fillClipList() {
     const sel = this.root.querySelector(".t3d-clip");
+    const current = sel.value;
+    sel.querySelectorAll("option:not([value=''])").forEach(o => o.remove());
     for ( const c of this.clips ?? [] ) {
       const o = document.createElement("option");
       o.value = c.name;
@@ -589,6 +625,169 @@ export class PoseStudio extends ApplicationV2 {
       sel.append(o);
     }
     sel.disabled = !this.clips?.length;
+    if ( [...sel.options].some(o => o.value === current) ) sel.value = current;
+  }
+
+  /* -------------------------------------------- */
+  /*  Animações (do arquivo e importadas)         */
+  /* -------------------------------------------- */
+
+  async _loadImported() {
+    for ( const [id, entry] of Object.entries(this.imported) ) {
+      try {
+        this.importedClips.set(id, await getImportedClip(this.modelPath, entry));
+      } catch ( err ) {
+        console.warn(`${MODULE_ID} |`, err);
+      }
+    }
+    this._rebuildClips();
+  }
+
+  _rebuildClips() {
+    this.clips = [...this.fileClips, ...this.importedClips.values()];
+  }
+
+  _fillAnimList() {
+    const list = this.root.querySelector(".t3d-anim-list");
+    const rows = [];
+    this.fileClips.forEach((c, i) => rows.push(`
+      <li><span class="t3d-anim-name">${esc(c.name || "(sem nome)")}</span>
+        <em class="t3d-tag">${t("Anim.FromFile")}</em>
+        <a data-anim-play="file:${i}" data-tooltip="${t("Anim.Play")}"><i class="fas fa-play"></i></a></li>`));
+    for ( const [id, entry] of Object.entries(this.imported) ) {
+      const ok = this.importedClips.has(id);
+      rows.push(`
+      <li class="${ok ? "" : "t3d-broken"}"><span class="t3d-anim-name">${esc(entry.name)}</span>
+        <em class="t3d-tag">${ok ? t("Anim.Imported") : t("Anim.Broken")}</em>
+        ${ok ? `<a data-anim-play="imp:${id}" data-tooltip="${t("Anim.Play")}"><i class="fas fa-play"></i></a>` : ""}
+        <a class="t3d-del" data-anim-del="${id}" data-tooltip="${t("Anim.Delete")}"><i class="fas fa-trash"></i></a></li>`);
+    }
+    list.innerHTML = rows.join("") || `<li class="t3d-empty">${t("Anim.None")}</li>`;
+    this.root.querySelector(".t3d-anim-count").textContent = `(${this.fileClips.length + this.importedClips.size})`;
+  }
+
+  _playClip(clip) {
+    if ( !clip ) return;
+    if ( !this.playing ) this._prePlay = captureState(this.bones);
+    this.select(null);
+    this.mixer.stopAllAction();
+    this.mixer.clipAction(clip).reset().play();
+    this.playing = clip;
+    this.root.querySelector('[data-action-t3d="anim-stop"]').disabled = false;
+    this._setStatus(t("Anim.Playing", { name: clip.name }));
+  }
+
+  _stopClip() {
+    if ( !this.playing ) return;
+    this.mixer.stopAllAction();
+    this.playing = null;
+    if ( this._prePlay ) restoreState(this.bones, this._prePlay);
+    this._prePlay = null;
+    this.root.querySelector('[data-action-t3d="anim-stop"]').disabled = true;
+    this._setStatus(t("Hint"));
+  }
+
+  _uniqueAnimName(name) {
+    const used = new Set(this.clips.map(c => c.name));
+    if ( !used.has(name) ) return name;
+    let n = 2;
+    while ( used.has(`${name} (${n})`) ) n++;
+    return `${name} (${n})`;
+  }
+
+  async _importAnimation() {
+    if ( !this.bones?.size ) return ui.notifications.warn(t("Anim.NeedSkeleton"));
+    if ( this.rigUnsaved ) return ui.notifications.warn(t("Anim.SaveRigFirst"));
+    const FP = foundry.applications.apps?.FilePicker?.implementation ?? globalThis.FilePicker;
+    const path = await new Promise(resolve => {
+      const fp = new FP({ type: "graphics", callback: p => resolve(p) });
+      fp.render(true);
+      // Se a janela for fechada sem escolher, não fica esperando para sempre.
+      const close = fp.close.bind(fp);
+      fp.close = async (...args) => { setTimeout(() => resolve(null), 50); return close(...args); };
+    });
+    if ( !path ) return;
+    await this._importFromPath(path);
+  }
+
+  /** Importa uma animação de um arquivo já enviado (separado para poder ser testado). */
+  async _importFromPath(path, { clipName, name } = {}) {
+    this._setStatus(t("Anim.Importing"));
+    let clips;
+    try {
+      clips = await listSourceClips(path);
+    } catch ( err ) {
+      console.error(`${MODULE_ID} |`, err);
+      this._setStatus(t("Anim.ReadFailed"));
+      return ui.notifications.error(t("Anim.ReadFailed"));
+    }
+    if ( !clips.length ) {
+      this._setStatus(t("Anim.NoClips"));
+      return ui.notifications.warn(t("Anim.NoClips"));
+    }
+    // Arquivo com várias animações: pergunta qual.
+    let clip = clipName ?? clips[0];
+    if ( !clipName && clips.length > 1 ) {
+      clip = await DialogV2.prompt({
+        window: { title: t("Anim.Which") },
+        content: `<div class="form-group"><select name="clip">${clips.map(c => `<option>${esc(c)}</option>`).join("")}</select></div>`,
+        ok: { label: t("Ok"), callback: (event, button) => button.form.elements.clip.value },
+        rejectClose: false
+      });
+      if ( !clip ) return this._setStatus(t("Hint"));
+    }
+    // Nome: o da animação, ou o do arquivo quando a Mixamo chama tudo de "mixamo.com".
+    const fileBase = fileLabel(path).replace(/\.[^.]+$/, "");
+    const suggested = (!clip || /mixamo\.com|^take\s*0*1$|^animation$/i.test(clip)) ? fileBase : clip;
+    if ( !name ) {
+      name = await this._askName(t("Anim.NameTitle"), suggested);
+      if ( !name ) return this._setStatus(t("Hint"));
+    }
+    name = this._uniqueAnimName(name);
+
+    const entry = { name, path, clip, inPlace: this.root.querySelector(".t3d-anim-inplace").checked };
+    let result;
+    try {
+      result = await getImportedClip(this.modelPath, entry);
+    } catch ( err ) {
+      console.error(`${MODULE_ID} |`, err);
+      this._setStatus(t("Anim.MapFailed"));
+      return ui.notifications.error(t("Anim.MapFailed"));
+    }
+    const id = newPoseId();
+    await updatePlaceableData(this.tokenData, { [`flags.${MODULE_ID}.animations.${id}`]: entry });
+    this.imported[id] = entry;
+    this.importedClips.set(id, result);
+    this._rebuildClips();
+    this._fillClipList();
+    this._fillAnimList();
+    this.onAnimationsChanged?.(this._importedNames());
+    ui.notifications.info(t("Anim.Imported_", { name, bones: result.userData?.bones ?? "?" }));
+    this._playClip(result);
+    return id;
+  }
+
+  async _deleteAnimation(id) {
+    const entry = this.imported[id];
+    if ( !entry ) return;
+    const ok = await DialogV2.confirm({
+      window: { title: t("Anim.Delete") },
+      content: `<p>${t("Anim.ConfirmDelete", { name: esc(entry.name) })}</p>`,
+      rejectClose: false
+    });
+    if ( !ok ) return;
+    if ( this.playing === this.importedClips.get(id) ) this._stopClip();
+    await updatePlaceableData(this.tokenData, { [`flags.${MODULE_ID}.animations.${id}`]: null });
+    delete this.imported[id];
+    this.importedClips.delete(id);
+    this._rebuildClips();
+    this._fillClipList();
+    this._fillAnimList();
+    this.onAnimationsChanged?.(this._importedNames());
+  }
+
+  _importedNames() {
+    return Object.values(this.imported).map(e => e.name);
   }
 
   _fillPoseList() {
@@ -910,6 +1109,7 @@ export class PoseStudio extends ApplicationV2 {
       done.hidden = false;
       done.querySelector(".t3d-rig-done-text").textContent = t("Rig.DoneText", { bones: result.bones.length, meshes: result.meshes });
       this.rigBuilt = true;
+      this.rigUnsaved = true;
       this._setStatus(t("Rig.DoneStatus"));
     } catch ( err ) {
       console.error(`${MODULE_ID} |`, err);
@@ -928,6 +1128,7 @@ export class PoseStudio extends ApplicationV2 {
     if ( !path ) return;
     await updatePlaceableData(this.tokenData, { [`flags.${MODULE_ID}.model`]: path });
     this.modelPath = path;
+    this.rigUnsaved = false;
     this.onModelExported?.(path, { use: true });
     this.root.querySelector(".t3d-rig-done").hidden = true;
     ui.notifications.info(t("Rig.Saved", { path }));

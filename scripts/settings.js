@@ -12,7 +12,8 @@ export const TOKEN_DEFAULTS = {
   animationSpeed: 1,
   autoFace: true,
   pose: "",
-  poses: {}
+  poses: {},
+  animations: {}
 };
 
 export function getSetting(key) {
@@ -39,7 +40,9 @@ export function getTokenOptions(doc) {
     animationSpeed: num(f.animationSpeed, 1),
     autoFace: f.autoFace ?? TOKEN_DEFAULTS.autoFace,
     pose: f.pose ?? "",
-    poses: Object.fromEntries(Object.entries(f.poses ?? {}).filter(([, v]) => v?.bones))
+    poses: Object.fromEntries(Object.entries(f.poses ?? {}).filter(([, v]) => v?.bones)),
+    // Animações importadas: { id: { name, path, clip, inPlace } } (apagadas ficam null)
+    animations: Object.fromEntries(Object.entries(f.animations ?? {}).filter(([, v]) => v?.path))
   };
 }
 

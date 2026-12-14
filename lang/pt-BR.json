@@ -169,7 +169,31 @@
       "PanTip": "Trava a rotação da câmera: arrastar só desloca a vista e a pinça/roda dá zoom (H)",
       "ZoomIn": "Aproximar",
       "ZoomOut": "Afastar",
-      "PanOnInfo": "Câmera travada: arraste para deslocar a vista e use a pinça para zoom. Toque em \"Arrastar tela\" para voltar a girar."
+      "PanOnInfo": "Câmera travada: arraste para deslocar a vista e use a pinça para zoom. Toque em \"Arrastar tela\" para voltar a girar.",
+      "Anim": {
+        "Title": "Animações",
+        "InPlace": "No lugar (remove o deslocamento: o token anda pelo grid)",
+        "Stop": "Parar",
+        "Import": "Importar (Mixamo)",
+        "Hint": "Na Mixamo, baixe a animação em FBX Binary, \"Without Skin\", 30 fps (marque \"In Place\" quando houver). Envie o arquivo e importe aqui. Funciona com modelos da Mixamo e com esqueletos humanoides (inclusive os criados aqui).",
+        "FromFile": "do arquivo",
+        "Imported": "importada",
+        "Broken": "não carregou",
+        "Play": "Tocar / parar",
+        "Delete": "Remover animação",
+        "None": "Nenhuma animação.",
+        "Playing": "Tocando \"{name}\". Toque em Parar (ou escolha um osso) para voltar a posar.",
+        "NeedSkeleton": "O modelo precisa de esqueleto. Use \"Criar esqueleto\" primeiro.",
+        "SaveRigFirst": "Salve o modelo com esqueleto antes de importar animações.",
+        "Importing": "Lendo e adaptando a animação…",
+        "ReadFailed": "Não foi possível ler o arquivo de animação.",
+        "NoClips": "Esse arquivo não tem animações.",
+        "Which": "Qual animação importar?",
+        "NameTitle": "Nome da animação",
+        "MapFailed": "Não deu para ligar os ossos da animação aos do modelo. O modelo precisa ser humanoide (ou ter o mesmo esqueleto da animação).",
+        "Imported_": "Animação \"{name}\" importada ({bones} ossos ligados). Já pode escolher na Animação parada ou ao andar.",
+        "ConfirmDelete": "Remover a animação <b>{name}</b> deste token? O arquivo não é apagado."
+      }
     }
   }
 }

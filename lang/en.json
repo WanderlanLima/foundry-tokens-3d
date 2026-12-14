@@ -169,7 +169,31 @@
       "PanTip": "Locks camera rotation: dragging only pans the view, pinch/scroll zooms (H)",
       "ZoomIn": "Zoom in",
       "ZoomOut": "Zoom out",
-      "PanOnInfo": "Camera locked: drag to pan and pinch to zoom. Tap \"Pan view\" to rotate again."
+      "PanOnInfo": "Camera locked: drag to pan and pinch to zoom. Tap \"Pan view\" to rotate again.",
+      "Anim": {
+        "Title": "Animations",
+        "InPlace": "In place (removes travel: the token moves on the grid)",
+        "Stop": "Stop",
+        "Import": "Import (Mixamo)",
+        "Hint": "On Mixamo, download the animation as FBX Binary, \"Without Skin\", 30 fps (tick \"In Place\" when available). Upload the file and import it here. Works with Mixamo models and humanoid skeletons (including ones made here).",
+        "FromFile": "from file",
+        "Imported": "imported",
+        "Broken": "failed to load",
+        "Play": "Play / stop",
+        "Delete": "Remove animation",
+        "None": "No animations.",
+        "Playing": "Playing \"{name}\". Tap Stop (or pick a bone) to pose again.",
+        "NeedSkeleton": "The model needs a skeleton. Use \"Create skeleton\" first.",
+        "SaveRigFirst": "Save the rigged model before importing animations.",
+        "Importing": "Reading and adapting the animation…",
+        "ReadFailed": "Could not read the animation file.",
+        "NoClips": "This file has no animations.",
+        "Which": "Which animation to import?",
+        "NameTitle": "Animation name",
+        "MapFailed": "Couldn't match the animation's bones to the model. The model must be humanoid (or share the animation's skeleton).",
+        "Imported_": "Animation \"{name}\" imported ({bones} bones matched). You can now pick it as idle or movement animation.",
+        "ConfirmDelete": "Remove the animation <b>{name}</b> from this token? The file is not deleted."
+      }
     }
   }
 }

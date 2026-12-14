@@ -51,7 +51,8 @@ function animationSelect(name, label, current) {
   </div>`;
 }
 
-async function populateAnimations(root, path) {
+async function populateAnimations(root, path, extra = root.__t3dImported ?? []) {
+  root.__t3dImported = extra; // nomes das animações importadas (Mixamo etc.)
   const selects = root.querySelectorAll("select.tokens3d-anim");
   const status = root.querySelector(".tokens3d-status");
   if ( !path || !isSupportedModel(path) ) {
@@ -61,7 +62,7 @@ async function populateAnimations(root, path) {
   if ( status ) status.textContent = t("Loading");
   let names = [];
   try {
-    names = await listAnimations(path);
+    names = [...await listAnimations(path), ...extra];
     if ( status ) status.textContent = names.length
       ? game.i18n.format("TOKENS3D.Config.AnimCount", { n: names.length })
       : t("NoAnimations");
@@ -178,6 +179,11 @@ function injectConfig(app, html, kind) {
     new PoseStudio({
       modelPath: path,
       tokenData: data,
+      onAnimationsChanged: names => {
+        const fs = live();
+        const field = fs.querySelector(`input[name="flags.${MODULE_ID}.model"]`);
+        populateAnimations(fs, field?.value.trim() || path, names);
+      },
       onChange: (poses, useId) => {
         const sel = live().querySelector("select.tokens3d-pose");
         if ( !sel ) return;
@@ -197,7 +203,7 @@ function injectConfig(app, html, kind) {
     }).render(true);
   });
 
-  if ( o.model ) populateAnimations(fieldset, o.model);
+  if ( o.model ) populateAnimations(fieldset, o.model, Object.values(o.animations).map(a => a.name));
   app.setPosition?.({ height: "auto" });
 }
 

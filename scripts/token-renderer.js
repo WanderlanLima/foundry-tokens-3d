@@ -6,6 +6,10 @@
 import { THREE } from "./vendor/three-bundle.js";
 import { instantiateModel } from "./model-cache.js";
 import { boneKeyMap, captureState, applyPose } from "./pose-utils.js";
+import { loadImportedClips } from "./retarget.js";
+
+/** Assinatura das animações importadas (se mudar, o modelo é recarregado). */
+const animKey = options => JSON.stringify(options.animations ?? {});
 import { MODULE_ID, getSetting, getTokenOptions } from "./settings.js";
 
 const DEG = Math.PI / 180;
@@ -50,6 +54,7 @@ class PlaceableModel {
     this.isTile = token.document?.documentName === "Tile";
     this.options = options;
     this.path = options.model;
+    this.animKey = animKey(options);
     this.ready = false;
     this.destroyed = false;
     this.dirty = true;
@@ -66,7 +71,10 @@ class PlaceableModel {
   }
 
   async load() {
-    const { object, animations } = await instantiateModel(this.path);
+    const { object, animations: own } = await instantiateModel(this.path);
+    // Animações do próprio arquivo + importadas (Mixamo etc.), já adaptadas ao esqueleto.
+    const imported = await loadImportedClips(this.path, this.options.animations);
+    const animations = [...own, ...imported];
     if ( this.destroyed ) return;
 
     this.scene = new THREE.Scene();
@@ -327,7 +335,7 @@ export class TokenModelManager {
       return;
     }
 
-    if ( entry && entry.path !== options.model ) {
+    if ( entry && (entry.path !== options.model || entry.animKey !== animKey(options)) ) {
       this.release(token);
       entry = null;
     }

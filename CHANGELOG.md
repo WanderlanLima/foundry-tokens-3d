@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.0 — 2026-12-14
+- **Importar animações da Mixamo** (ou de outro arquivo FBX/GLB) no Studio, seção **Animações**.
+  - Funciona com modelos da própria Mixamo (ligação pelos nomes dos ossos) e com qualquer esqueleto humanoide,
+    inclusive os criados com "Criar esqueleto" (ligação por papel: quadril, coluna, braços, pernas...).
+  - Corrige a diferença entre pose em T e pose em A e ajusta o quadril à altura do modelo.
+  - Opção **No lugar**: remove o deslocamento da animação, já que o token anda pelo grid.
+  - Botão de tocar/parar para testar; arquivos com várias animações perguntam qual importar.
+  - As animações importadas aparecem em "Animação parada" e "Animação ao andar" e são salvas no token
+    (o arquivo da animação fica onde está; o modelo não é alterado).
+  - "Exportar .glb" leva junto as animações importadas.
+
 ## 1.3.2 — 2026-12-13
 - Criar esqueleto: **apagar pontos marcados**.
   - Lixeira ao lado de cada ponto na lista.
