@@ -37,7 +37,12 @@
       "AnimOnlyFile": "Este arquivo é só animação (sem malha). Ele não serve como modelo: escolha o seu personagem aqui e importe a animação pelo Studio.",
       "MoveSpeed": "Velocidade ao andar (quadrados/s)",
       "MoveSpeedHint": "Rapidez com que o token percorre o caminho ao ser arrastado. O padrão do Foundry é 6; use 2–4 para andar devagar. A animação de andar acompanha a velocidade. Vazio = valor das configurações do módulo.",
-      "FoundryDefault": "padrão do Foundry (6)"
+      "FoundryDefault": "padrão do Foundry (6)",
+      "ApplyToScene": "Aplicar nos tokens deste personagem na cena",
+      "ApplyToSceneHint": "O protótipo só vale para tokens novos. Este botão copia as opções 3D (modelo, escala, poses, animações, velocidade) para os tokens deste ator que já estão no mapa. Use \"Atualizar Token\" para salvar o protótipo. Atenção: \"Atribuir Token\" faz o contrário: copia o token selecionado no mapa PARA o protótipo.",
+      "ApplyNone": "Não há tokens deste personagem na cena atual.",
+      "ApplyNoPermission": "Você não tem permissão para alterar os tokens deste personagem nesta cena.",
+      "Applied": "Opções 3D aplicadas em {n} token(s) da cena."
     },
     "Settings": {
       "cameraAngle": {

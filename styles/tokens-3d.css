@@ -64,3 +64,5 @@
 .t3d-anim-list li.t3d-broken { opacity: 0.6; }
 .t3d-anim-list li.t3d-empty { opacity: 0.6; font-style: italic; }
 .tokens3d-config .tokens3d-warn { color: #ff9b5e; font-style: normal; }
+.tokens3d-config .tokens3d-apply { flex-direction: column; align-items: stretch; }
+.tokens3d-config .tokens3d-apply-btn { width: 100%; }

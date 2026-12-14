@@ -37,7 +37,12 @@
       "AnimOnlyFile": "This file is animation only (no mesh). It can't be used as the model: pick your character here and import the animation in the Studio.",
       "MoveSpeed": "Walking speed (squares/s)",
       "MoveSpeedHint": "How fast the token travels its path when dragged. Foundry's default is 6; use 2–4 for a slow walk. The walk animation follows the speed. Empty = module setting.",
-      "FoundryDefault": "Foundry default (6)"
+      "FoundryDefault": "Foundry default (6)",
+      "ApplyToScene": "Apply to this character's tokens in the scene",
+      "ApplyToSceneHint": "The prototype only affects new tokens. This button copies the 3D options (model, scale, poses, animations, speed) to this actor's tokens already on the map. Use \"Update Token\" to save the prototype. Note: \"Assign Token\" does the opposite: it copies the selected map token INTO the prototype.",
+      "ApplyNone": "There are no tokens of this character in the current scene.",
+      "ApplyNoPermission": "You don't have permission to change this character's tokens in this scene.",
+      "Applied": "3D options applied to {n} token(s) in the scene."
     },
     "Settings": {
       "cameraAngle": {

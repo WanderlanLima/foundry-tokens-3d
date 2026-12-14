@@ -105,6 +105,9 @@ export function injectTileConfig(app, html) {
 
 function injectConfig(app, html, kind) {
   const isTile = kind === "tile";
+  // Protótipo de token (configuração do ator), e não um token que está no mapa.
+  const protoData = resolveTokenData(app);
+  const isPrototype = !isTile && protoData?.documentName !== "Token" && !!(protoData?.actor ?? protoData?.parent);
   const root = html instanceof HTMLElement ? html : (html?.[0] ?? app.element?.[0] ?? app.element);
   if ( !root || root.querySelector(".tokens3d-config") ) return;
 
@@ -152,7 +155,12 @@ function injectConfig(app, html, kind) {
         <input type="checkbox" name="flags.${MODULE_ID}.autoFace" ${o.autoFace ? "checked" : ""}>
       </div>
       <p class="hint">${t("AutoFaceHint")}</p>
-    </div>`}`;
+    </div>`}
+    ${isPrototype ? `
+    <div class="form-group tokens3d-apply">
+      <button type="button" class="tokens3d-apply-btn"><i class="fas fa-users-gear"></i> ${t("ApplyToScene")}</button>
+      <p class="hint">${t("ApplyToSceneHint")}</p>
+    </div>` : ""}`;
 
   const target = root.querySelector('.tab[data-tab="appearance"]')
     ?? (isTile ? root.querySelector('.tab[data-tab="basic"]') : null)
@@ -220,6 +228,13 @@ function injectConfig(app, html, kind) {
     }).render(true);
   });
 
+  if ( isPrototype ) {
+    fieldset.querySelector(".tokens3d-apply-btn").addEventListener("click", ev => {
+      ev.preventDefault();
+      applyPrototypeToScene(app, root, data);
+    });
+  }
+
   if ( o.model ) populateAnimations(fieldset, o.model, Object.values(o.animations).map(a => a.name));
   app.setPosition?.({ height: "auto" });
 }
@@ -230,4 +245,36 @@ function ensureTilePlaceholder(root) {
   if ( !field || field.value ) return;
   field.value = TILE_PLACEHOLDER;
   field.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
+/**
+ * Copia as opções 3D do protótipo (incluindo o que ainda não foi salvo no formulário, as poses e as
+ * animações importadas) para os tokens desse ator que já estão na cena atual.
+ */
+async function applyPrototypeToScene(app, root, data) {
+  const actor = data?.actor ?? data?.parent;
+  const scene = canvas?.scene;
+  if ( !actor || !scene ) return;
+  const tokens = scene.tokens.filter(t => t.actorId === actor.id);
+  if ( !tokens.length ) return ui.notifications.info(t("ApplyNone"));
+
+  // Valores atuais do formulário (mesmo sem salvar) só da seção do módulo.
+  const form = app.form ?? root.querySelector("form") ?? root.closest?.("form");
+  const FDE = foundry.applications?.ux?.FormDataExtended ?? globalThis.FormDataExtended;
+  let fromForm = {};
+  try {
+    const flat = new FDE(form).object;
+    const mine = Object.fromEntries(Object.entries(flat).filter(([k]) => k.startsWith(`flags.${MODULE_ID}.`)));
+    fromForm = foundry.utils.expandObject(mine).flags?.[MODULE_ID] ?? {};
+  } catch ( err ) {
+    console.warn(`${MODULE_ID} | não foi possível ler o formulário; usando o protótipo salvo`, err);
+  }
+  const saved = foundry.utils.deepClone(data.flags?.[MODULE_ID] ?? {});
+  const flags = foundry.utils.mergeObject(saved, fromForm, { inplace: false });
+
+  const updates = tokens.filter(t => t.canUserModify?.(game.user, "update") ?? true)
+    .map(t => ({ _id: t.id, [`flags.${MODULE_ID}`]: flags }));
+  if ( !updates.length ) return ui.notifications.warn(t("ApplyNoPermission"));
+  await scene.updateEmbeddedDocuments("Token", updates);
+  ui.notifications.info(game.i18n.format("TOKENS3D.Config.Applied", { n: updates.length }));
 }

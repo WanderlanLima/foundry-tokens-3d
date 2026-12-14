@@ -43,6 +43,10 @@ Depois ative **Tokens 3D** em *Gerenciar módulos* no seu mundo.
 2. Abra a configuração do token (ou do token protótipo do ator) → aba **Aparência** → **Modelo 3D**.
 3. Escolha o arquivo e salve. A imagem normal fica como reserva enquanto o modelo carrega.
 
+> No **protótipo do ator**, salve com **Atualizar Token**. O protótipo só vale para tokens novos: para levar as
+> mudanças aos tokens que já estão no mapa, use **Aplicar nos tokens deste personagem na cena**.
+> Não use **Atribuir Token** para isso: ele copia o token do mapa *para* o protótipo e apaga o que você mudou.
+
 | Opção | O que faz |
 |---|---|
 | Escala do modelo | Aumenta o token na mesa: 1 = do tamanho do quadrado, 1.5 = 50% maior (pode passar do quadrado) |

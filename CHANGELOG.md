@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.2 — 2026-12-14
+- Novo botão **"Aplicar nos tokens deste personagem na cena"** no protótipo de token (configuração do ator):
+  copia as opções 3D — inclusive as ainda não salvas no formulário, as poses e as animações importadas — para os
+  tokens desse ator que já estão no mapa. (O protótipo do Foundry só vale para tokens novos.)
+- Aviso na própria seção: "Atribuir Token" do Foundry faz o contrário (copia o token do mapa para o protótipo).
+
 ## 1.6.1 — 2026-12-14
 - Corrigido: **"Escala do modelo" não mudava o tamanho do token**. A câmera se afastava na mesma proporção e
   anulava o aumento. Agora a escala aumenta o token na mesa (como a escala de imagem do Foundry): 1.5 = 50% maior,
