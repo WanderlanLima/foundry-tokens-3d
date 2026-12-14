@@ -63,3 +63,4 @@
 .t3d-anim-list .t3d-del { color: #ff7a7a; }
 .t3d-anim-list li.t3d-broken { opacity: 0.6; }
 .t3d-anim-list li.t3d-empty { opacity: 0.6; font-style: italic; }
+.tokens3d-config .tokens3d-warn { color: #ff9b5e; font-style: normal; }

@@ -33,7 +33,8 @@
       "PoseHint": "Pose criada no Studio. Ela substitui a animação parada; ao andar, a animação de movimento continua tocando.",
       "OpenStudio": "Studio",
       "ChooseModelFirst": "Escolha um arquivo de modelo antes de abrir o Studio.",
-      "ExportedHint": "Modelo salvo em {path}. Para usá-lo, coloque esse caminho em \"Arquivo do modelo\"."
+      "ExportedHint": "Modelo salvo em {path}. Para usá-lo, coloque esse caminho em \"Arquivo do modelo\".",
+      "AnimOnlyFile": "Este arquivo é só animação (sem malha). Ele não serve como modelo: escolha o seu personagem aqui e importe a animação pelo Studio."
     },
     "Settings": {
       "cameraAngle": {
@@ -194,6 +195,8 @@
         "Imported_": "Animação \"{name}\" importada ({bones} ossos ligados). Já pode escolher na Animação parada ou ao andar.",
         "ConfirmDelete": "Remover a animação <b>{name}</b> deste token? O arquivo não é apagado."
       }
-    }
+    },
+    "NoMesh": "Tokens 3D: {path} não tem malha, só ossos/animação (por exemplo, um FBX da Mixamo baixado \"Without Skin\"). O token continua com a imagem normal. Para usar a animação, abra o Studio do token e use \"Importar (Mixamo)\".",
+    "AnimationHidden": "Tokens 3D: uma animação ou pose fez o modelo sair do quadro do token. Ela foi desligada nesse token e o modelo voltou à pose de repouso. Veja o console (F12) para detalhes."
   }
 }

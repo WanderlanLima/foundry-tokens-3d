@@ -95,6 +95,8 @@ roupas largas, capas e cabelo podem esticar nas juntas. Para personagens princip
 3. No **Studio** do token, seção **Animações**, clique em **Importar (Mixamo)**, escolha o arquivo e dê um nome.
 4. Toque em ▶ para testar. Depois escolha a animação em **Animação parada** ou **Animação ao andar** na configuração do token.
 
+> ⚠️ Não coloque o arquivo da animação em **Arquivo do modelo**: um FBX "Without Skin" não tem corpo, só ossos. O campo do modelo continua sendo o seu personagem; a animação entra pelo Studio.
+
 Funciona com modelos que já vieram da Mixamo e com qualquer esqueleto **humanoide**, inclusive os criados pelo
 "Criar esqueleto". O modelo precisa estar de frente (+Z). Dedos só são copiados quando o esqueleto é o mesmo da animação.
 Deixe **No lugar** marcado: o token já anda pelo grid, então o deslocamento da animação é removido.

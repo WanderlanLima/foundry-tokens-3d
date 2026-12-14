@@ -33,7 +33,8 @@
       "PoseHint": "Pose made in the Studio. It replaces the idle animation; the movement animation still plays while walking.",
       "OpenStudio": "Studio",
       "ChooseModelFirst": "Choose a model file before opening the Studio.",
-      "ExportedHint": "Model saved to {path}. To use it, put that path in \"Model file\"."
+      "ExportedHint": "Model saved to {path}. To use it, put that path in \"Model file\".",
+      "AnimOnlyFile": "This file is animation only (no mesh). It can't be used as the model: pick your character here and import the animation in the Studio."
     },
     "Settings": {
       "cameraAngle": {
@@ -194,6 +195,8 @@
         "Imported_": "Animation \"{name}\" imported ({bones} bones matched). You can now pick it as idle or movement animation.",
         "ConfirmDelete": "Remove the animation <b>{name}</b> from this token? The file is not deleted."
       }
-    }
+    },
+    "NoMesh": "Tokens 3D: {path} has no mesh, only bones/animation (for example a Mixamo FBX downloaded \"Without Skin\"). The token keeps its regular image. To use the animation, open the token's Studio and use \"Import (Mixamo)\".",
+    "AnimationHidden": "Tokens 3D: an animation or pose moved the model out of the token frame. It was turned off for that token and the model went back to its rest pose. See the console (F12) for details."
   }
 }

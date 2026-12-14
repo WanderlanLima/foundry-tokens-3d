@@ -179,7 +179,8 @@ export function retargetClipTo(targetRoot, sourceRoot, clip, { inPlace = true, n
   for ( const t of tBones ) {
     const s = srcOf.get(t);
     let q = null;
-    if ( s && mode === "humanoid" ) {
+    if ( s ) {
+      // Também no modo "nomes": o mesmo rig pode estar em pose de repouso diferente (T x A).
       const dt = restDirection(t, targetRoot, tJoints), ds = restDirection(s, sourceRoot, sJoints);
       if ( dt && ds ) q = new THREE.Quaternion().setFromUnitVectors(dt, ds);
     }
@@ -195,7 +196,16 @@ export function retargetClipTo(targetRoot, sourceRoot, clip, { inPlace = true, n
   const sHips = srcOf.get(tHips);
   const tHipsRest = relPos(tHips, targetRoot);
   const sHipsRest = sHips ? relPos(sHips, sourceRoot) : null;
-  const ratio = (sHipsRest && Math.abs(sHipsRest.y) > 1e-6) ? (tHipsRest.y / sHipsRest.y) : 1;
+  // Escala do deslocamento do quadril: pela altura do quadril; se não der, pelo tamanho da perna.
+  let ratio = (sHipsRest && Math.abs(sHipsRest.y) > 1e-6) ? (tHipsRest.y / sHipsRest.y) : NaN;
+  if ( !Number.isFinite(ratio) || ratio <= 0 ) {
+    const leg = (root, bones, map) => {
+      const up = bones.find(b => /upleg|thigh|upperleg/i.test(b.name)), foot = bones.find(b => /foot|ankle/i.test(b.name));
+      return (up && foot) ? relPos(up, root).distanceTo(relPos(foot, root)) : 0;
+    };
+    const tl = leg(targetRoot, tBones), sl = leg(sourceRoot, sBones);
+    ratio = (tl > 0 && sl > 0) ? tl / sl : 0; // sem referência: não mexe no quadril
+  }
   const tHipsRestLocal = tHips.position.clone();
 
   // Amostragem
@@ -256,6 +266,16 @@ export function retargetClipTo(targetRoot, sourceRoot, clip, { inPlace = true, n
     tracks.push(new THREE.QuaternionKeyframeTrack(`${t.name}.quaternion`, times, qValues.get(t)));
   }
   if ( sHips ) tracks.push(new THREE.VectorKeyframeTrack(`${tHips.name}.position`, times, hipValues));
+  // Segurança: valores inválidos (NaN/infinito) fariam o modelo sumir. Troca pelo repouso.
+  for ( const tr of tracks ) {
+    const isPos = tr.name.endsWith(".position");
+    const bone = isPos ? tHips : tBones.find(b => tr.name === `${b.name}.quaternion`);
+    const fallback = isPos ? tHipsRestLocal.toArray() : (tRestLocal.get(bone)?.toArray() ?? [0, 0, 0, 1]);
+    const n = fallback.length;
+    for ( let i = 0; i < tr.values.length; i++ ) {
+      if ( !Number.isFinite(tr.values[i]) ) tr.values[i] = fallback[i % n];
+    }
+  }
   const out = new THREE.AnimationClip(name || clip.name, clip.duration, tracks);
   out.userData = { t3dImported: true, mode, bones: pairs.length };
   return out;

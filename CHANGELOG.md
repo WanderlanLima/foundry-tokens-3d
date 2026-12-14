@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.1 — 2026-12-14
+- **Token não fica mais invisível**:
+  - Arquivo só de animação (FBX da Mixamo "Without Skin") no campo "Arquivo do modelo" agora gera um aviso
+    claro e o token mantém a imagem normal. A configuração também avisa ao escolher esse tipo de arquivo.
+  - Se uma animação ou pose tirar o modelo do quadro do token, ela é desligada naquele token e o modelo volta
+    à pose de repouso, com aviso.
+  - Quando o modelo 3D falha ao carregar, o token volta para a imagem 2D original.
+- Importação de animações: valores inválidos são trocados pela pose de repouso; escala do quadril com
+  alternativa pelo tamanho da perna; alinhamento de pose T/A também em rigs com os mesmos nomes de ossos.
+- Testado com um FBX real da Mixamo ("Samba Dancing") em modelos com pose T, pose A e no Xbot da Mixamo.
+
 ## 1.4.0 — 2026-12-14
 - **Importar animações da Mixamo** (ou de outro arquivo FBX/GLB) no Studio, seção **Animações**.
   - Funciona com modelos da própria Mixamo (ligação pelos nomes dos ossos) e com qualquer esqueleto humanoide,

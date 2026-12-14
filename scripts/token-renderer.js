@@ -81,6 +81,14 @@ class PlaceableModel {
     this.pivot = new THREE.Group();
     this.pivot.add(object);
     this.scene.add(this.pivot);
+    // Arquivo sem malha (ex.: FBX da Mixamo "Without Skin", que é só animação): nada para desenhar.
+    let meshCount = 0;
+    object.traverse(o => { if ( o.isMesh ) meshCount++; });
+    if ( !meshCount ) {
+      const err = new Error(`${this.path} não tem malha (parece ser só uma animação).`);
+      err.code = "NO_MESH";
+      throw err;
+    }
     this.model = object;
     this.height = object.userData.height ?? 1;
     this.radius = object.userData.radius ?? 0.5;
@@ -111,6 +119,7 @@ class PlaceableModel {
 
     this.applyOptions(this.options);
     this.texture = PIXI.Texture.from(this.canvas);
+    this.checkFrames = 4; // confere os primeiros quadros: o modelo não pode sumir
     this.ready = true;
   }
 
@@ -178,6 +187,7 @@ class PlaceableModel {
   }
 
   playState(state, force = false) {
+    if ( this.badAnimation ) return; // animação desligada por ter feito o modelo sumir
     const pose = this.activePose;
     if ( pose && (state !== "move" || !this.findClip(this.options.moveAnimation, /walk|run|move/i)) ) {
       // Parado com pose: congela na pose salva.
@@ -259,6 +269,12 @@ class PlaceableModel {
 
     const w = this.canvas.width, h = this.canvas.height;
     renderer.setSize(w, h, false);
+    // Confere se o modelo aparece: nos primeiros quadros e, durante animações, de tempos em tempos.
+    this._renders = (this._renders ?? 0) + 1;
+    if ( this.checkFrames > 0 || (this.currentAction && this._renders % 90 === 0) ) {
+      if ( this.checkFrames > 0 ) this.checkFrames--;
+      if ( !this._modelVisible(renderer, w, h) ) this._fallbackToRest();
+    }
     renderer.render(this.scene, this.camera);
     this.ctx.clearRect(0, 0, w, h);
     this.ctx.drawImage(renderer.domElement, 0, 0, w, h);
@@ -267,6 +283,40 @@ class PlaceableModel {
     base?.update?.();
     this.texture.update?.();
     this.dirty = false;
+  }
+
+  /** Desenha só o modelo (sem a sombra) e verifica se aparece algum pixel. */
+  _modelVisible(renderer, w, h) {
+    const shadow = this.shadow.visible;
+    this.shadow.visible = false;
+    renderer.render(this.scene, this.camera);
+    this.shadow.visible = shadow;
+    this.ctx.clearRect(0, 0, w, h);
+    this.ctx.drawImage(renderer.domElement, 0, 0, w, h);
+    const data = this.ctx.getImageData(0, 0, w, h).data;
+    const step = Math.max(1, Math.floor(Math.min(w, h) / 128));
+    for ( let y = 0; y < h; y += step ) {
+      for ( let x = 0; x < w; x += step ) if ( data[(y * w + x) * 4 + 3] > 8 ) return true;
+    }
+    return false;
+  }
+
+  /**
+   * Se uma animação ou pose deixar o modelo fora do quadro (ou com valores inválidos), desliga
+   * as animações deste token e volta à pose de repouso, em vez de deixar o token invisível.
+   */
+  _fallbackToRest() {
+    if ( !this.currentAction && !this.activePose ) return;
+    console.warn(`${MODULE_ID} | O modelo sumiu do quadro com a animação/pose atual; voltando à pose de repouso.`, this.path);
+    this.badAnimation = true;
+    this.mixer?.stopAllAction();
+    this.currentAction = null;
+    applyPose(this.bones, null, this.rest);
+    this.model.updateMatrixWorld(true);
+    if ( !this.manager._warnedInvisible ) {
+      this.manager._warnedInvisible = true;
+      ui.notifications?.warn(game.i18n.localize("TOKENS3D.AnimationHidden"));
+    }
   }
 
   destroy() {
@@ -280,7 +330,9 @@ class PlaceableModel {
       // Se o mesh ainda usa nossa textura, devolve a original antes de destruir.
       const mesh = this.token.mesh;
       if ( mesh && !mesh.destroyed && mesh.texture === this.texture ) {
-        mesh.texture = this.token.texture ?? PIXI.Texture.EMPTY;
+        // Devolve a imagem 2D original do token (nunca deixa o token sem textura).
+        const original = this.originalTexture && !this.originalTexture.destroyed ? this.originalTexture : this.token.texture;
+        mesh.texture = original ?? PIXI.Texture.EMPTY;
       }
       this.texture.destroy(true);
     }
@@ -349,7 +401,8 @@ export class TokenModelManager {
         await entry.load();
       } catch ( err ) {
         console.error(`${MODULE_ID} | Falha ao carregar ${options.model}`, err);
-        ui.notifications?.warn(game.i18n.format("TOKENS3D.LoadError", { path: options.model }));
+        const key = err?.code === "NO_MESH" ? "TOKENS3D.NoMesh" : "TOKENS3D.LoadError";
+        ui.notifications?.warn(game.i18n.format(key, { path: options.model }));
         this.entries.delete(token);
         entry.destroy();
         return;
@@ -371,6 +424,7 @@ export class TokenModelManager {
     const mesh = token.mesh;
     if ( !entry?.ready || !mesh || mesh.destroyed ) return;
     if ( mesh.texture !== entry.texture ) {
+      if ( mesh.texture && mesh.texture !== PIXI.Texture.EMPTY ) entry.originalTexture = mesh.texture;
       mesh.texture = entry.texture;
       const flag = entry.isTile ? { refreshMesh: true, refreshTransform: true } : { refreshSize: true };
       token.renderFlags?.set(flag);

@@ -3,7 +3,7 @@
  * e de tiles.
  */
 import { MODULE_ID, getTokenOptions, getSetting } from "./settings.js";
-import { listAnimations, isSupportedModel } from "./model-cache.js";
+import { listAnimations, isSupportedModel, loadModel } from "./model-cache.js";
 import { PoseStudio } from "./studio/pose-studio.js";
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({
@@ -66,6 +66,12 @@ async function populateAnimations(root, path, extra = root.__t3dImported ?? []) 
     if ( status ) status.textContent = names.length
       ? game.i18n.format("TOKENS3D.Config.AnimCount", { n: names.length })
       : t("NoAnimations");
+    // Arquivo só de animação (sem malha) no campo do modelo: o token ficaria invisível.
+    let meshes = 0;
+    (await loadModel(path)).scene.traverse(o => { if ( o.isMesh ) meshes++; });
+    if ( !meshes && status ) {
+      status.innerHTML = `<b class="tokens3d-warn">${t("AnimOnlyFile")}</b>`;
+    }
   } catch ( err ) {
     console.warn(`${MODULE_ID} |`, err);
     if ( status ) status.textContent = t("LoadFailed");
