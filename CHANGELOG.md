@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.6.1 — 2026-12-14
+- Corrigido: **"Escala do modelo" não mudava o tamanho do token**. A câmera se afastava na mesma proporção e
+  anulava o aumento. Agora a escala aumenta o token na mesa (como a escala de imagem do Foundry): 1.5 = 50% maior,
+  podendo passar do quadrado, e a resolução sobe junto para não ficar borrado.
+
 ## 1.6.0 — 2026-12-14
 - **Velocidade de movimento ajustável** (quadrados por segundo) ao arrastar ou mover o token:
   - Configuração do módulo: velocidade para todos os tokens 3D (0 = padrão do Foundry, 6), com opção de aplicar também aos tokens 2D.

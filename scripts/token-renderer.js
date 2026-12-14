@@ -130,13 +130,15 @@ class PlaceableModel {
   applyOptions(options) {
     this.options = options;
     if ( !this.scene ) return;
-    const scale = options.scale || 1;
-    this.pivot.scale.setScalar(scale); // o modelo em si já carrega a escala de normalização
+    // A escala do modelo é aplicada no sprite do token (applyScale); a cena 3D fica sempre na escala 1.
+    this.pivot.scale.setScalar(1);
 
     // Resolução proporcional ao tamanho (até 4x para tiles grandes), lado maior limitado a 2048.
     const { units, aspect } = placeableSize(this.token);
     const maxFactor = this.isTile ? 4 : 2;
-    const longSide = Math.min(Math.round(getSetting("resolution") * Math.min(Math.max(units, 1), maxFactor)), 2048);
+    // A escala do modelo aumenta o token na tela, então pede mais pixels também.
+    const sizeFactor = Math.min(Math.max(units * Math.max(options.scale || 1, 1), 1), maxFactor);
+    const longSide = Math.min(Math.round(getSetting("resolution") * sizeFactor), 2048);
     const cw = Math.max(1, Math.round(aspect >= 1 ? longSide : longSide * aspect));
     const ch = Math.max(1, Math.round(aspect >= 1 ? longSide / aspect : longSide));
     if ( this.canvas.width !== cw || this.canvas.height !== ch ) {
@@ -148,8 +150,8 @@ class PlaceableModel {
     const angle = Number.isFinite(options.cameraAngle) ? options.cameraAngle : getSetting("cameraAngle");
     const theta = Math.min(Math.max(angle, 5), 90) * DEG;
     // Enquadra o "cilindro" que envolve o modelo em qualquer rotação.
-    const h = this.height * scale;
-    const r = this.radius * scale;
+    const h = this.height;
+    const r = this.radius;
     const sin = Math.sin(theta), cos = Math.cos(theta);
     const vMin = -r * sin;
     const vMax = h * cos + r * sin;
@@ -168,7 +170,7 @@ class PlaceableModel {
     this.hemi.intensity = getSetting("ambientLight");
     this.sun.intensity = getSetting("sunLight");
     this.shadow.visible = getSetting("shadow");
-    this.shadow.scale.setScalar(scale);
+    this.shadow.scale.setScalar(1);
 
     this.playState(this.moving ? "move" : "idle", true);
     this.dirty = true;
@@ -494,6 +496,7 @@ export class TokenModelManager {
       entry.failed = false;
       entry.render(this.ensureRenderer());
       this.applyTexture(token);
+      this.applyScale(token);
     } catch ( err ) {
       this._fail(token, entry, err);
     }
@@ -512,11 +515,33 @@ export class TokenModelManager {
     }
   }
 
+  /**
+   * "Escala do modelo": aumenta o sprite do token (como a escala de imagem do Foundry), deixando o
+   * modelo passar do quadrado. O enquadramento da câmera fica o mesmo, então o modelo cresce de fato.
+   * O Foundry recalcula a escala do sprite em alguns redesenhos; nesses casos reaplicamos o fator.
+   */
+  applyScale(token) {
+    const entry = this.entries.get(token);
+    const mesh = token.mesh;
+    if ( !entry?.ready || entry.failed || !mesh?.scale ) return;
+    const factor = entry.options.scale || 1;
+    const cur = { x: mesh.scale.x, y: mesh.scale.y };
+    const applied = entry._appliedScale;
+    // Escala diferente da que deixamos = o Foundry recalculou: essa passa a ser a base.
+    if ( !applied || Math.abs(cur.x - applied.x) > 1e-6 || Math.abs(cur.y - applied.y) > 1e-6 ) {
+      entry._baseScale = cur;
+    }
+    const base = entry._baseScale;
+    mesh.scale.set(base.x * factor, base.y * factor);
+    entry._appliedScale = { x: mesh.scale.x, y: mesh.scale.y };
+  }
+
   /** Chamado em refreshToken: captura a rotação exibida e trava o sprite em 0°. */
   onRefresh(token, flags = {}) {
     const entry = this.entries.get(token);
     if ( !entry?.ready || !token.mesh ) return;
     this.applyTexture(token);
+    this.applyScale(token);
     const angle = token.mesh.angle;
     if ( angle !== 0 ) {
       entry.setRotation(angle);

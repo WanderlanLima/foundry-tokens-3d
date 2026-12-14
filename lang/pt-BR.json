@@ -12,7 +12,7 @@
       "NoAnimations": "Sem animações.",
       "AnimCount": "{n} animação(ões) encontrada(s).",
       "Scale": "Escala do modelo",
-      "ScaleHint": "1 = a base do modelo ocupa o quadrado do token.",
+      "ScaleHint": "Aumenta o token na mesa: 1 = do tamanho do quadrado, 1.5 = 50% maior (o modelo pode passar do quadrado).",
       "Zoom": "Zoom da câmera",
       "ZoomHint": "Acima de 1 aproxima (pode cortar partes altas).",
       "Facing": "Correção de frente (graus)",

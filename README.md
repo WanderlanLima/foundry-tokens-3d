@@ -45,7 +45,7 @@ Depois ative **Tokens 3D** em *Gerenciar módulos* no seu mundo.
 
 | Opção | O que faz |
 |---|---|
-| Escala do modelo | 1 = a base do modelo ocupa o quadrado do token |
+| Escala do modelo | Aumenta o token na mesa: 1 = do tamanho do quadrado, 1.5 = 50% maior (pode passar do quadrado) |
 | Zoom da câmera | Aproxima a câmera (acima de 1 pode cortar o topo) |
 | Correção de frente | Gira o modelo se ele olhar para o lado errado (tente 180 ou 90) |
 | Ângulo da câmera | 90 = vista de cima; 45 = isométrico; vazio = padrão do mundo |

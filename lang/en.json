@@ -12,7 +12,7 @@
       "NoAnimations": "No animations.",
       "AnimCount": "{n} animation(s) found.",
       "Scale": "Model scale",
-      "ScaleHint": "1 = the model's base fills the token square.",
+      "ScaleHint": "Enlarges the token on the map: 1 = square size, 1.5 = 50% larger (the model may extend past the square).",
       "Zoom": "Camera zoom",
       "ZoomHint": "Above 1 zooms in (may crop tall parts).",
       "Facing": "Facing offset (degrees)",
