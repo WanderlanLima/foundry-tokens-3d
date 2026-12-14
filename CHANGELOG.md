@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.5.0 — 2026-12-14
+- **Animação parada certa**: no modo "Automática", a animação parada só usa animações com nome de parado
+  (idle, stand, parado, respirar...). Animações de andar/correr e as importadas nunca viram "parado" sozinhas;
+  sem nenhuma, o modelo fica na pose de repouso (ou na pose escolhida).
+- Ao importar uma animação, o Studio pergunta **"Usar como"**: animação parada, ao andar ou só guardar
+  (já vem sugerido pelo nome: "Walking", "Caminhada", "Andar"... sugerem "ao andar").
+- **Editar esqueleto**: no Studio, modelos com esqueleto criado pelo módulo mostram "Editar esqueleto".
+  Os pontos voltam para a tela (mover, apagar, marcar de novo), "Gerar esqueleto" refaz e
+  "Salvar modelo com esqueleto" grava por cima do mesmo `-rig.glb`. "Cancelar" devolve o esqueleto anterior.
+  Esqueletos novos guardam os pontos clicados dentro do arquivo; os antigos são reconstruídos pelos ossos.
+- **Sem "corcunda"**: ao importar animações, só braços e pernas são alinhados à pose da animação (T x A);
+  coluna, pescoço e cabeça mantêm a postura do personagem.
+- Novo botão **Endireitar coluna** na criação de esqueleto: quadril, peito, pescoço e cabeça no centro e na
+  mesma profundidade.
+- Pontos do meio do corpo ficam no plano de simetria quando o lado direito é espelhado.
+- Clique para marcar ponto mais preciso: a "saída" do raio é a parte de trás do membro, ignorando camadas
+  internas como cachecol e cabelo.
+
 ## 1.4.2 — 2026-12-14
 - **Celular/tablet**: se o navegador perder o contexto 3D (pouca memória de vídeo, comum ao carregar FBX grandes),
   os tokens mantêm o último quadro em vez de sumir, e o renderizador é recriado sozinho.

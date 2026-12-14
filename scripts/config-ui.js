@@ -185,10 +185,17 @@ function injectConfig(app, html, kind) {
     new PoseStudio({
       modelPath: path,
       tokenData: data,
-      onAnimationsChanged: names => {
+      onAnimationsChanged: async (names, roles = {}) => {
         const fs = live();
         const field = fs.querySelector(`input[name="flags.${MODULE_ID}.model"]`);
-        populateAnimations(fs, field?.value.trim() || path, names);
+        // Atualiza o valor escolhido antes de repovoar, para o formulário não salvar o valor antigo por cima.
+        if ( roles.idle ) fs.querySelector(`select[name="flags.${MODULE_ID}.idleAnimation"]`)?.setAttribute("data-current", roles.idle);
+        if ( roles.move ) fs.querySelector(`select[name="flags.${MODULE_ID}.moveAnimation"]`)?.setAttribute("data-current", roles.move);
+        for ( const [k, v] of [["idleAnimation", roles.idle], ["moveAnimation", roles.move]] ) {
+          const sel = fs.querySelector(`select[name="flags.${MODULE_ID}.${k}"]`);
+          if ( v && sel ) sel.value = "";
+        }
+        await populateAnimations(fs, field?.value.trim() || path, names);
       },
       onChange: (poses, useId) => {
         const sel = live().querySelector("select.tokens3d-pose");

@@ -164,7 +164,13 @@
         },
         "Delete": "Apagar",
         "DeleteTip": "Apagar este ponto (tecla Delete)",
-        "DeleteNothing": "Selecione um ponto (toque nele) ou um item da lista para apagar."
+        "DeleteNothing": "Selecione um ponto (toque nele) ou um item da lista para apagar.",
+        "Edit": "Editar esqueleto",
+        "CantEdit": "Este esqueleto não foi criado pelo Tokens 3D, então não dá para editar os pontos.",
+        "EditInfo": "Esqueleto aberto para edição: toque num ponto para mover ou apagar, e depois em Gerar esqueleto. Cancelar devolve o esqueleto anterior.",
+        "Straighten": "Endireitar coluna",
+        "StraightenTip": "Coloca quadril, peito, pescoço e cabeça no centro e na mesma profundidade (corrige o aspecto de corcunda)",
+        "Straightened": "Coluna endireitada. Confira na vista de Lado."
       },
       "Pan": "Arrastar tela",
       "PanTip": "Trava a rotação da câmera: arrastar só desloca a vista e a pinça/roda dá zoom (H)",
@@ -193,7 +199,11 @@
         "NameTitle": "Nome da animação",
         "MapFailed": "Não deu para ligar os ossos da animação aos do modelo. O modelo precisa ser humanoide (ou ter o mesmo esqueleto da animação).",
         "Imported_": "Animação \"{name}\" importada ({bones} ossos ligados). Já pode escolher na Animação parada ou ao andar.",
-        "ConfirmDelete": "Remover a animação <b>{name}</b> deste token? O arquivo não é apagado."
+        "ConfirmDelete": "Remover a animação <b>{name}</b> deste token? O arquivo não é apagado.",
+        "UseAs": "Usar como",
+        "UseIdle": "Animação parada",
+        "UseMove": "Animação ao andar",
+        "UseNone": "Só guardar (escolho depois)"
       }
     },
     "NoMesh": "Tokens 3D: {path} não tem malha, só ossos/animação (por exemplo, um FBX da Mixamo baixado \"Without Skin\"). O token continua com a imagem normal. Para usar a animação, abra o Studio do token e use \"Importar (Mixamo)\".",

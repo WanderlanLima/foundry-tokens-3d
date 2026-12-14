@@ -13,6 +13,9 @@ const animKey = options => JSON.stringify(options.animations ?? {});
 import { MODULE_ID, getSetting, getTokenOptions } from "./settings.js";
 
 const DEG = Math.PI / 180;
+/** Nomes típicos de animação parada / de locomoção (inglês e português). */
+export const IDLE_RE = /idle|stand|breath|parad|respir|ocios|espera/i;
+export const MOVE_RE = /walk|run|move|jog|sprint|locomot|andar|anda|caminh|corr|marcha/i;
 const MOVE_HOLD_MS = 180;      // tempo que o token continua "andando" depois do último deslocamento
 const CROSSFADE = 0.25;        // segundos de transição entre animações
 
@@ -173,6 +176,16 @@ class PlaceableModel {
 
   /* ---------- Animação ---------- */
 
+  /** Animação parada no modo "Automática". */
+  autoIdle() {
+    const byName = this.clips.find(c => IDLE_RE.test(c.name));
+    if ( byName ) return byName;
+    // Sem nenhuma "idle": usa a primeira animação do próprio arquivo só se ela não for de locomoção
+    // (andar, correr...). Animações importadas nunca viram "parado" sozinhas.
+    const first = this.clips.find(c => !c.userData?.t3dImported);
+    return (first && !MOVE_RE.test(first.name)) ? first : null;
+  }
+
   findClip(name, fallbackRegex) {
     if ( !this.clips?.length ) return null;
     if ( name === "-" ) return null; // "nenhuma"
@@ -189,7 +202,7 @@ class PlaceableModel {
   playState(state, force = false) {
     if ( this.badAnimation ) return; // animação desligada por ter feito o modelo sumir
     const pose = this.activePose;
-    if ( pose && (state !== "move" || !this.findClip(this.options.moveAnimation, /walk|run|move/i)) ) {
+    if ( pose && (state !== "move" || !this.findClip(this.options.moveAnimation, MOVE_RE)) ) {
       // Parado com pose: congela na pose salva.
       if ( this.mixer ) this.mixer.stopAllAction();
       this.currentAction = null;
@@ -201,8 +214,8 @@ class PlaceableModel {
       if ( force ) { applyPose(this.bones, null, this.rest); this.dirty = true; }
       return;
     }
-    const idle = this.findClip(this.options.idleAnimation, /idle|stand|breath/i) ?? (this.options.idleAnimation ? null : this.clips[0]);
-    const move = this.findClip(this.options.moveAnimation, /walk|run|move/i);
+    const idle = this.options.idleAnimation ? this.findClip(this.options.idleAnimation) : this.autoIdle();
+    const move = this.findClip(this.options.moveAnimation, MOVE_RE);
     const clip = (state === "move" && move) ? move : idle;
     const next = clip ? this.mixer.clipAction(clip) : null;
     if ( next === this.currentAction && !force ) return;

@@ -164,7 +164,13 @@
         },
         "Delete": "Delete",
         "DeleteTip": "Delete this point (Delete key)",
-        "DeleteNothing": "Select a point (tap it) or a list item to delete."
+        "DeleteNothing": "Select a point (tap it) or a list item to delete.",
+        "Edit": "Edit skeleton",
+        "CantEdit": "This skeleton wasn't made by Tokens 3D, so its points can't be edited.",
+        "EditInfo": "Skeleton opened for editing: tap a point to move or delete it, then Build skeleton. Cancel restores the previous skeleton.",
+        "Straighten": "Straighten spine",
+        "StraightenTip": "Puts hips, chest, neck and head in the center at the same depth (fixes the hunchback look)",
+        "Straightened": "Spine straightened. Check it in Side view."
       },
       "Pan": "Pan view",
       "PanTip": "Locks camera rotation: dragging only pans the view, pinch/scroll zooms (H)",
@@ -193,7 +199,11 @@
         "NameTitle": "Animation name",
         "MapFailed": "Couldn't match the animation's bones to the model. The model must be humanoid (or share the animation's skeleton).",
         "Imported_": "Animation \"{name}\" imported ({bones} bones matched). You can now pick it as idle or movement animation.",
-        "ConfirmDelete": "Remove the animation <b>{name}</b> from this token? The file is not deleted."
+        "ConfirmDelete": "Remove the animation <b>{name}</b> from this token? The file is not deleted.",
+        "UseAs": "Use as",
+        "UseIdle": "Idle animation",
+        "UseMove": "Movement animation",
+        "UseNone": "Just keep it (choose later)"
       }
     },
     "NoMesh": "Tokens 3D: {path} has no mesh, only bones/animation (for example a Mixamo FBX downloaded \"Without Skin\"). The token keeps its regular image. To use the animation, open the token's Studio and use \"Import (Mixamo)\".",

@@ -171,11 +171,18 @@ export function pickInteriorPoint(raycaster, object) {
   const hits = raycaster.intersectObject(object, true).filter(h => h.object.isMesh);
   if ( !hits.length ) return null;
   const first = hits[0];
-  // Próxima superfície pertencente ao mesmo objeto (a "saída").
-  const exit = hits.find((h, i) => i > 0 && h.object === first.object && h.distance - first.distance > 1e-4);
+  const dir = raycaster.ray.direction;
+  const n = new THREE.Vector3();
+  // A "saída" é a primeira face virada para longe da câmera depois da entrada (a parte de trás do
+  // membro). Isso ignora camadas internas (roupa, cabelo) que confundiam o ponto.
+  const exit = hits.find((h, i) => {
+    if ( i === 0 || h.distance - first.distance < 1e-4 || !h.face ) return false;
+    n.copy(h.face.normal).transformDirection(h.object.matrixWorld);
+    return n.dot(dir) > 0;
+  }) ?? hits.find((h, i) => i > 0 && h.object === first.object && h.distance - first.distance > 1e-4);
   if ( exit ) return first.point.clone().lerp(exit.point, 0.5);
   // Sem saída (malha aberta): entra um pouco ao longo do raio.
-  return first.point.clone().addScaledVector(raycaster.ray.direction, 0.03);
+  return first.point.clone().addScaledVector(dir, 0.03);
 }
 
 /* -------------------------------------------- */
@@ -312,4 +319,157 @@ export function hasSkin(object) {
   let found = false;
   object.traverse(o => { if ( o.isSkinnedMesh ) found = true; });
   return found;
+}
+
+/* -------------------------------------------- */
+/*  Editar um esqueleto já salvo                */
+/* -------------------------------------------- */
+
+const TEMPLATE_SIGNATURES = {
+  humanoid: ["Hips", "Chest", "Neck", "Head", "UpperArm_L", "UpLeg_L"],
+  quadruped: ["Pelvis", "Chest", "Neck", "Head", "FrontUpper_L", "BackUpper_L"],
+  chain: ["Bone_1"]
+};
+
+/** Guarda os pontos clicados no próprio modelo (vão para o .glb como "extras"). */
+export function storeRigMetadata(wrapper, points, templateId, mirror) {
+  const root = wrapper.children[0] ?? wrapper;
+  root.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(root.matrixWorld).invert();
+  const local = p => v3(p).applyMatrix4(inv).toArray().map(n => Math.round(n * 1e5) / 1e5);
+  const data = { template: templateId, mirror: !!mirror, points: {}, chain: [] };
+  for ( const [k, p] of Object.entries(points) ) {
+    if ( k === "chain" ) data.chain = (p ?? []).map(local);
+    else if ( p ) data.points[k] = local(p);
+  }
+  root.userData.t3dRig = data;
+}
+
+/** Molde de um esqueleto criado pelo módulo (ou null, se for de outra origem). */
+export function detectRigTemplate(model) {
+  let meta = null;
+  model.traverse(o => { if ( !meta && o.userData?.t3dRig?.template ) meta = o.userData.t3dRig; });
+  if ( meta ) return meta.template;
+  const names = new Set();
+  model.traverse(o => { if ( o.isBone ) names.add(o.name); });
+  for ( const [id, sig] of Object.entries(TEMPLATE_SIGNATURES) ) if ( sig.every(n => names.has(n)) ) return id;
+  return null;
+}
+
+/**
+ * Pontos (em coordenadas de mundo) de um esqueleto criado pelo módulo: pelos dados guardados
+ * no arquivo ou, em arquivos antigos, reconstruídos a partir da posição dos ossos.
+ * O modelo deve estar na pose de repouso.
+ */
+export function reconstructRig(model) {
+  model.updateMatrixWorld(true);
+  let holder = null;
+  model.traverse(o => { if ( !holder && o.userData?.t3dRig?.template ) holder = o; });
+  if ( holder ) {
+    const meta = holder.userData.t3dRig;
+    const world = a => holder.localToWorld(new THREE.Vector3().fromArray(a));
+    const points = {};
+    for ( const [k, a] of Object.entries(meta.points ?? {}) ) points[k] = world(a);
+    return { template: meta.template, mirror: !!meta.mirror, points, chain: (meta.chain ?? []).map(world) };
+  }
+
+  const template = detectRigTemplate(model);
+  if ( !template ) return null;
+  const bone = name => {
+    let b = null;
+    model.traverse(o => { if ( !b && o.isBone && o.name === name ) b = o; });
+    return b ? b.getWorldPosition(new THREE.Vector3()) : null;
+  };
+  const extend = (a, b, f) => (a && b) ? v3(b).add(v3(b).sub(a).multiplyScalar(f)) : null;
+  const p = {};
+  const chain = [];
+  if ( template === "humanoid" ) {
+    Object.assign(p, { hips: bone("Hips"), chest: bone("Chest"), neck: bone("Neck") });
+    const headBase = bone("Head");
+    if ( p.neck && headBase ) p.headTop = v3(p.neck).add(v3(headBase).sub(p.neck).multiplyScalar(1 / 0.3));
+    for ( const s of ["L", "R"] ) {
+      p[`shoulder_${s}`] = bone(`UpperArm_${s}`); p[`elbow_${s}`] = bone(`ForeArm_${s}`); p[`wrist_${s}`] = bone(`Hand_${s}`);
+      p[`hip_${s}`] = bone(`UpLeg_${s}`); p[`knee_${s}`] = bone(`Leg_${s}`); p[`ankle_${s}`] = bone(`Foot_${s}`);
+    }
+  } else if ( template === "quadruped" ) {
+    Object.assign(p, { pelvis: bone("Pelvis"), withers: bone("Chest"), neck: bone("Neck"), head: bone("Head") });
+    p.snout = extend(p.neck, p.head, 0.6);
+    for ( const s of ["L", "R"] ) {
+      p[`frontShoulder_${s}`] = bone(`FrontUpper_${s}`); p[`frontElbow_${s}`] = bone(`FrontLower_${s}`);
+      p[`frontPaw_${s}`] = extend(p[`frontShoulder_${s}`], p[`frontElbow_${s}`], 1);
+      p[`backHip_${s}`] = bone(`BackUpper_${s}`); p[`backKnee_${s}`] = bone(`BackLower_${s}`);
+      p[`backPaw_${s}`] = extend(p[`backHip_${s}`], p[`backKnee_${s}`], 1);
+    }
+    const t1 = bone("Tail_1"), t2 = bone("Tail_2");
+    if ( t1 && t2 ) { p.tailBase = t1; p.tailTip = extend(t1, t2, 1); }
+  } else {
+    for ( let i = 1; ; i++ ) { const b = bone(`Bone_${i}`); if ( !b ) break; chain.push(b); }
+    const tip = extend(chain.at(-2), chain.at(-1), 1);
+    if ( tip ) chain.push(tip);
+  }
+  for ( const k of Object.keys(p) ) if ( !p[k] ) delete p[k];
+  // Lado direito igual ao esquerdo espelhado? Então dá para editar com espelhamento ligado.
+  let mirror = true;
+  for ( const [k, v] of Object.entries(p) ) {
+    if ( !k.endsWith("_L") ) continue;
+    const r = p[k.slice(0, -2) + "_R"];
+    if ( !r || r.distanceTo(new THREE.Vector3(-v.x, v.y, v.z)) > 0.01 ) { mirror = false; break; }
+  }
+  if ( mirror ) for ( const k of Object.keys(p) ) if ( k.endsWith("_R") ) delete p[k];
+  return { template, mirror, points: p, chain };
+}
+
+/**
+ * Tira o esqueleto do modelo: troca cada SkinnedMesh por uma malha comum na pose de repouso e
+ * remove os ossos. Devolve uma função que desfaz tudo (para o botão Cancelar).
+ * O modelo deve estar na pose de repouso.
+ */
+export function unrig(model) {
+  model.updateMatrixWorld(true);
+  const swaps = [];
+  const skinned = [];
+  model.traverse(o => { if ( o.isSkinnedMesh ) skinned.push(o); });
+  for ( const sm of skinned ) {
+    // Em repouso, todo osso vale boneWorld * boneInverse (igual para todos). Leva a geometria a esse
+    // estado e depois para o espaço local da nova malha comum.
+    const b0 = sm.skeleton.bones[0];
+    const rest = new THREE.Matrix4().multiplyMatrices(b0.matrixWorld, sm.skeleton.boneInverses[0]).multiply(sm.bindMatrix);
+    const toLocal = new THREE.Matrix4().copy(sm.matrixWorld).invert().multiply(rest);
+    const geo = sm.geometry.clone();
+    geo.deleteAttribute("skinIndex");
+    geo.deleteAttribute("skinWeight");
+    geo.applyMatrix4(toLocal);
+    const mesh = new THREE.Mesh(geo, sm.material);
+    mesh.name = sm.name;
+    mesh.position.copy(sm.position); mesh.quaternion.copy(sm.quaternion); mesh.scale.copy(sm.scale);
+    mesh.frustumCulled = false;
+    const parent = sm.parent;
+    const index = parent.children.indexOf(sm);
+    parent.add(mesh);
+    for ( const child of [...sm.children] ) mesh.add(child);
+    parent.remove(sm);
+    swaps.push({ parent, sm, mesh, index });
+  }
+  // Remove os ossos de topo (o resto da árvore sai junto).
+  const tops = [];
+  model.traverse(o => { if ( o.isBone && !o.parent?.isBone ) tops.push(o); });
+  const removed = tops.map(b => ({ parent: b.parent, bone: b }));
+  for ( const { parent, bone } of removed ) parent.remove(bone);
+  // Dados antigos dos pontos
+  let holder = null;
+  model.traverse(o => { if ( !holder && o.userData?.t3dRig ) holder = o; });
+  const oldMeta = holder?.userData.t3dRig;
+  if ( holder ) delete holder.userData.t3dRig;
+
+  return function restore() {
+    for ( const { parent, bone } of removed ) parent.add(bone);
+    for ( const { parent, sm, mesh } of swaps ) {
+      for ( const child of [...mesh.children] ) sm.add(child);
+      parent.remove(mesh);
+      parent.add(sm);
+      mesh.geometry.dispose();
+    }
+    if ( holder && oldMeta ) holder.userData.t3dRig = oldMeta;
+    model.updateMatrixWorld(true);
+  };
 }

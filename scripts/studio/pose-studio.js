@@ -10,8 +10,12 @@ import {
   boneKeyMap, captureState, restoreState, serializePose, applyPose, newPoseId
 } from "../pose-utils.js";
 import { updatePlaceableData } from "../doc-utils.js";
-import { RIG_TEMPLATES, rigSteps, mirrorPoints, pickInteriorPoint, buildRig, hasSkin } from "./auto-rig.js";
+import {
+  RIG_TEMPLATES, rigSteps, mirrorPoints, pickInteriorPoint, buildRig, hasSkin,
+  storeRigMetadata, detectRigTemplate, reconstructRig, unrig
+} from "./auto-rig.js";
 import { getImportedClip, listSourceClips } from "../retarget.js";
+import { IDLE_RE, MOVE_RE } from "../token-renderer.js";
 
 const { ApplicationV2, DialogV2 } = foundry.applications.api;
 const DEG = Math.PI / 180;
@@ -94,6 +98,7 @@ export class PoseStudio extends ApplicationV2 {
           <button type="button" data-action-t3d="view-side"><i class="fas fa-user-large"></i> ${t("ViewSide")}</button>
           <span class="sep"></span>
           <button type="button" data-action-t3d="rig-mode" class="t3d-rig-btn" hidden><i class="fas fa-bone"></i> ${t("Rig.Create")}</button>
+          <button type="button" data-action-t3d="rig-edit" class="t3d-rig-edit-btn" hidden><i class="fas fa-bone"></i> ${t("Rig.Edit")}</button>
         </div>
         <div class="t3d-canvas-host"></div>
         <div class="t3d-status">${t("Loading")}</div>
@@ -116,6 +121,7 @@ export class PoseStudio extends ApplicationV2 {
             <button type="button" data-action-t3d="rig-delete" data-tooltip="${t("Rig.DeleteTip")}"><i class="fas fa-trash"></i> ${t("Rig.Delete")}</button>
             <button type="button" data-action-t3d="rig-skip"><i class="fas fa-forward"></i> ${t("Rig.Skip")}</button>
             <button type="button" data-action-t3d="rig-reset"><i class="fas fa-rotate"></i> ${t("Rig.Reset")}</button>
+            <button type="button" data-action-t3d="rig-straighten" data-tooltip="${t("Rig.StraightenTip")}"><i class="fas fa-ruler-vertical"></i> ${t("Rig.Straighten")}</button>
           </div>
           <div class="t3d-row t3d-buttons">
             <button type="button" data-action-t3d="rig-cancel">${t("Rig.Cancel")}</button>
@@ -271,7 +277,7 @@ export class PoseStudio extends ApplicationV2 {
     this._fillClipList();
     this._fillAnimList();
     this._fillPoseList();
-    this.root.querySelector(".t3d-rig-btn").hidden = hasSkin(object);
+    this._updateRigButtons();
 
     // Abre na pose ativa do token, se houver.
     if ( this.currentPoseId && this.poses[this.currentPoseId] ) applyPose(this.bones, this.poses[this.currentPoseId], this.rest);
@@ -580,6 +586,8 @@ export class PoseStudio extends ApplicationV2 {
       case "view-front": return this._frame("front");
       case "view-side": return this._frame("side");
       case "rig-mode": return this._enterRigMode();
+      case "rig-edit": return this._enterRigMode({ edit: true });
+      case "rig-straighten": return this._rigStraighten();
       case "anim-import": return this._importAnimation();
       case "anim-stop": return this._stopClip();
       case "rig-back": return this._rigBack();
@@ -711,7 +719,7 @@ export class PoseStudio extends ApplicationV2 {
   }
 
   /** Importa uma animação de um arquivo já enviado (separado para poder ser testado). */
-  async _importFromPath(path, { clipName, name } = {}) {
+  async _importFromPath(path, { clipName, name, role } = {}) {
     this._setStatus(t("Anim.Importing"));
     let clips;
     try {
@@ -740,8 +748,28 @@ export class PoseStudio extends ApplicationV2 {
     const fileBase = fileLabel(path).replace(/\.[^.]+$/, "");
     const suggested = (!clip || /mixamo\.com|^take\s*0*1$|^animation$/i.test(clip)) ? fileBase : clip;
     if ( !name ) {
-      name = await this._askName(t("Anim.NameTitle"), suggested);
-      if ( !name ) return this._setStatus(t("Hint"));
+      // Nome + para que serve (parado / ao andar / só guardar), já sugerido pelo nome.
+      const guess = MOVE_RE.test(suggested) ? "move" : (IDLE_RE.test(suggested) ? "idle" : "none");
+      const opt = (v, label) => `<option value="${v}" ${v === guess ? "selected" : ""}>${label}</option>`;
+      const answer = await DialogV2.prompt({
+        window: { title: t("Anim.NameTitle") },
+        content: `
+          <div class="form-group"><label>${t("Anim.NameTitle")}</label>
+            <input type="text" name="animName" value="${esc(suggested)}" autofocus></div>
+          <div class="form-group"><label>${t("Anim.UseAs")}</label>
+            <select name="animRole">${opt("idle", t("Anim.UseIdle"))}${opt("move", t("Anim.UseMove"))}${opt("none", t("Anim.UseNone"))}</select></div>`,
+        ok: {
+          label: t("Ok"),
+          callback: (event, button) => ({
+            name: button.form.elements.animName.value.trim(),
+            role: button.form.elements.animRole.value
+          })
+        },
+        rejectClose: false
+      });
+      if ( !answer?.name ) return this._setStatus(t("Hint"));
+      name = answer.name;
+      role = answer.role;
     }
     name = this._uniqueAnimName(name);
 
@@ -755,13 +783,23 @@ export class PoseStudio extends ApplicationV2 {
       return ui.notifications.error(t("Anim.MapFailed"));
     }
     const id = newPoseId();
-    await updatePlaceableData(this.tokenData, { [`flags.${MODULE_ID}.animations.${id}`]: entry });
+    const changes = { [`flags.${MODULE_ID}.animations.${id}`]: entry };
+    if ( role === "idle" ) changes[`flags.${MODULE_ID}.idleAnimation`] = name;
+    if ( role === "move" ) {
+      changes[`flags.${MODULE_ID}.moveAnimation`] = name;
+      // Se o "parado" estava no automático, garante que a animação de andar não vire parada.
+      if ( !getTokenOptions(this.tokenData).idleAnimation ) changes[`flags.${MODULE_ID}.idleAnimation`] = "";
+    }
+    await updatePlaceableData(this.tokenData, changes);
     this.imported[id] = entry;
     this.importedClips.set(id, result);
     this._rebuildClips();
     this._fillClipList();
     this._fillAnimList();
-    this.onAnimationsChanged?.(this._importedNames());
+    this.onAnimationsChanged?.(this._importedNames(), {
+      idle: role === "idle" ? name : undefined,
+      move: role === "move" ? name : undefined
+    });
     ui.notifications.info(t("Anim.Imported_", { name, bones: result.userData?.bones ?? "?" }));
     this._playClip(result);
     return id;
@@ -850,14 +888,42 @@ export class PoseStudio extends ApplicationV2 {
   /*  Criar esqueleto                             */
   /* -------------------------------------------- */
 
-  _enterRigMode() {
+  /** Mostra "Criar esqueleto" (sem esqueleto) ou "Editar esqueleto" (esqueleto feito pelo módulo). */
+  _updateRigButtons() {
+    const skinned = hasSkin(this.model);
+    this.root.querySelector(".t3d-rig-btn").hidden = skinned;
+    this.root.querySelector(".t3d-rig-edit-btn").hidden = !(skinned && detectRigTemplate(this.model));
+  }
+
+  _enterRigMode({ edit = false } = {}) {
+    this._stopClip?.();
+    let recon = null;
+    if ( edit ) {
+      // Volta ao repouso, lê os pontos do esqueleto atual e tira o esqueleto (Cancelar desfaz).
+      restoreState(this.bones, this.rest);
+      recon = reconstructRig(this.model);
+      if ( !recon ) return ui.notifications.warn(t("Rig.CantEdit"));
+      this.gizmo.detach();
+      this._unrigRestore = unrig(this.model);
+      this._setupBones();
+    }
     this.rigMode = true;
     this.select(null);
     this.root.querySelector(".t3d-rig").hidden = false;
     this.root.querySelector(".t3d-pose-ui").hidden = true;
     this.root.querySelector(".t3d-rig-done").hidden = true;
     this.root.querySelector(".t3d-rig-btn").classList.add("active");
+    if ( recon ) {
+      this.root.querySelector(".t3d-rig-template").value = recon.template;
+      this.root.querySelector(".t3d-rig-mirror").checked = recon.mirror;
+    }
     this._rigReset();
+    if ( recon ) {
+      for ( const step of this.rig.steps ) if ( recon.points[step.key] ) this.rig.points[step.key] = recon.points[step.key];
+      this.rig.chain = recon.chain ?? [];
+      this._rigAdvance(false, true);
+      ui.notifications.info(t("Rig.EditInfo"));
+    }
     this._frame("front");
     this.root.querySelector(".t3d-bone-tools").hidden = true;
     this._panBeforeRig = this.cameraPan;
@@ -865,7 +931,13 @@ export class PoseStudio extends ApplicationV2 {
     ui.notifications.info(t("PanOnInfo"));
   }
 
-  _exitRigMode() {
+  _exitRigMode({ cancelled = true } = {}) {
+    if ( cancelled && this._unrigRestore ) {
+      // Cancelou a edição: devolve o esqueleto que o modelo tinha.
+      this._unrigRestore();
+      this._setupBones();
+    }
+    this._unrigRestore = null;
     this.rigMode = false;
     this.gizmo.detach();
     this._editingKey = null;
@@ -1075,6 +1147,8 @@ export class PoseStudio extends ApplicationV2 {
     }
     const step = this.rig.steps[this.rig.index];
     if ( !step ) return ui.notifications.info(t("Rig.AllDone"));
+    // Pontos do meio do corpo ficam no plano de simetria quando o lado direito é espelhado.
+    if ( !step.side && this.rig.mirror ) point.x = 0;
     this.rig.points[step.key] = point;
     this._rigAdvance();
   }
@@ -1086,6 +1160,24 @@ export class PoseStudio extends ApplicationV2 {
     if ( key.startsWith("chain:") ) this.rig.chain[Number(key.slice(6))] = m.position.clone();
     else this.rig.points[key] = m.position.clone();
     this._drawRigPreview({ linesOnly: true });
+  }
+
+  /**
+   * Endireita a coluna: pontos do meio do corpo no centro (x = 0) e pescoço/cabeça na mesma
+   * profundidade do peito. Corrige o "corcunda" quando o clique pega cabelo, cachecol ou queixo.
+   */
+  _rigStraighten() {
+    const p = this.rig.points;
+    const central = { humanoid: ["hips", "chest", "neck", "headTop"], quadruped: ["pelvis", "withers", "neck", "head", "snout", "tailBase", "tailTip"] }[this.rig.template] ?? [];
+    for ( const k of central ) if ( p[k] ) p[k].x = 0;
+    if ( this.rig.template === "humanoid" && p.chest ) {
+      const z = p.hips ? (p.hips.z + p.chest.z) / 2 : p.chest.z;
+      for ( const k of ["chest", "neck", "headTop"] ) if ( p[k] ) p[k].z = z;
+    }
+    this._editingKey = null;
+    this.gizmo.detach();
+    this._renderRigSteps();
+    ui.notifications.info(t("Rig.Straightened"));
   }
 
   async _rigBuild() {
@@ -1101,10 +1193,15 @@ export class PoseStudio extends ApplicationV2 {
     try {
       this.gizmo.detach();
       this._editingKey = null;
-      const result = buildRig(this.model, this._rigPoints(), this.rig.template);
-      this._exitRigMode();
+      const pts = this._rigPoints();
+      const result = buildRig(this.model, pts, this.rig.template);
+      storeRigMetadata(this.model, pts, this.rig.template, this.rig.mirror);
+      this._exitRigMode({ cancelled: false });
       this._setupBones();
-      this.root.querySelector(".t3d-rig-btn").hidden = true;
+      // Ossos novos: mixer novo (o antigo apontava para os ossos removidos).
+      this.mixer?.stopAllAction();
+      this.mixer = new THREE.AnimationMixer(this.model);
+      this._updateRigButtons();
       const done = this.root.querySelector(".t3d-rig-done");
       done.hidden = false;
       done.querySelector(".t3d-rig-done-text").textContent = t("Rig.DoneText", { bones: result.bones.length, meshes: result.meshes });
@@ -1123,12 +1220,20 @@ export class PoseStudio extends ApplicationV2 {
     const posed = captureState(this.bones);
     restoreState(this.bones, this.rest);
     this.model.updateMatrixWorld(true);
-    const path = await this.exportGLB({ suffix: "rig", quiet: true });
+    // Só as animações do próprio arquivo: as importadas continuam no token (e são refeitas
+    // para o esqueleto novo). Editar um "-rig" grava por cima do mesmo arquivo.
+    const exported = await this.exportGLB({ suffix: "rig", quiet: true, animations: this.fileClips });
     restoreState(this.bones, posed);
-    if ( !path ) return;
+    if ( !exported ) return;
+    // "?v=" faz todos os navegadores recarregarem o arquivo, mesmo com o mesmo nome.
+    const path = `${exported.split("?")[0]}?v=${Date.now().toString(36)}`;
     await updatePlaceableData(this.tokenData, { [`flags.${MODULE_ID}.model`]: path });
     this.modelPath = path;
     this.rigUnsaved = false;
+    this.importedClips.clear();
+    await this._loadImported();
+    this._fillClipList();
+    this._fillAnimList();
     this.onModelExported?.(path, { use: true });
     this.root.querySelector(".t3d-rig-done").hidden = true;
     ui.notifications.info(t("Rig.Saved", { path }));
@@ -1217,14 +1322,16 @@ export class PoseStudio extends ApplicationV2 {
   }
 
   /** Exporta o modelo (com a pose atual, esqueleto e animações) como .glb na mesma pasta do original. */
-  async exportGLB({ suffix, object, quiet = false } = {}) {
+  async exportGLB({ suffix, object, quiet = false, animations } = {}) {
     const FP = foundry.applications.apps?.FilePicker?.implementation ?? globalThis.FilePicker;
     const poseName = this.poses[this.currentPoseId]?.name ?? t("UnsavedPose");
     const slug = String(suffix ?? poseName).normalize("NFD").replace(/[̀-ͯ]/g, "")
       .replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase() || "pose";
-    const parts = this.modelPath.split("/");
-    const file = fileLabel(parts.pop()).replace(/\.[^.]+$/, "")
+    const parts = this.modelPath.split("?")[0].split("/");
+    let file = fileLabel(parts.pop()).replace(/\.[^.]+$/, "")
       .normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9_-]+/g, "_");
+    // Já é "<nome>-rig": não vira "<nome>-rig-rig".
+    if ( slug === "rig" ) file = file.replace(/-rig$/, "");
     // O caminho pode vir com %20 etc.; o envio precisa da pasta "de verdade".
     const dir = parts.map(fileLabel).join("/") || ".";
     const fileName = `${file}-${slug}.glb`;
@@ -1234,7 +1341,7 @@ export class PoseStudio extends ApplicationV2 {
       // Exporta o conteúdo original (sem o invólucro de normalização do módulo).
       const target = object ?? this.model.children[0] ?? this.model;
       const glb = await new GLTFExporter().parseAsync(target, {
-        binary: true, animations: this.clips ?? [], onlyVisible: true
+        binary: true, animations: animations ?? this.clips ?? [], onlyVisible: true
       });
       const blob = new File([glb], fileName, { type: "model/gltf-binary" });
       const res = await FP.upload("data", dir, blob, {}, { notify: false });

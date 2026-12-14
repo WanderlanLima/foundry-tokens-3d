@@ -82,6 +82,10 @@ Se o modelo não tiver esqueleto, o Studio mostra o botão **Criar esqueleto** n
 4. Clique em **Gerar esqueleto**, gire alguns ossos para testar e depois em **Salvar modelo com esqueleto**.
    O módulo grava `<nome>-rig.glb` na mesma pasta e o token passa a usar esse arquivo.
 
+**Editar depois:** abra o Studio de um modelo com esqueleto criado pelo módulo e toque em **Editar esqueleto**.
+Os pontos voltam para a tela; ajuste, gere de novo e salve (o mesmo `-rig.glb` é atualizado).
+Se o personagem ficar com aspecto de corcunda, use **Endireitar coluna** e confira na vista de **Lado**.
+
 Os pesos (quanto cada parte segue cada osso) são calculados pela distância aos ossos. Funciona bem para poses de mesa;
 roupas largas, capas e cabelo podem esticar nas juntas. Para personagens principais, a [Mixamo](https://www.mixamo.com) costuma dar um resultado melhor.
 
@@ -92,7 +96,7 @@ roupas largas, capas e cabelo podem esticar nas juntas. Para personagens princip
 1. Em [mixamo.com](https://www.mixamo.com) (grátis, com conta Adobe), escolha a animação e clique em **Download** com:
    **Format: FBX Binary**, **Skin: Without Skin**, **30 fps**. Em animações de andar/correr, marque **In Place**.
 2. Envie o `.fbx` para a pasta de dados do Foundry.
-3. No **Studio** do token, seção **Animações**, clique em **Importar (Mixamo)**, escolha o arquivo e dê um nome.
+3. No **Studio** do token, seção **Animações**, clique em **Importar (Mixamo)**, escolha o arquivo, dê um nome e diga se ela é a animação **parada** ou **ao andar**.
 4. Toque em ▶ para testar. Depois escolha a animação em **Animação parada** ou **Animação ao andar** na configuração do token.
 
 > ⚠️ Não coloque o arquivo da animação em **Arquivo do modelo**: um FBX "Without Skin" não tem corpo, só ossos. O campo do modelo continua sendo o seu personagem; a animação entra pelo Studio.

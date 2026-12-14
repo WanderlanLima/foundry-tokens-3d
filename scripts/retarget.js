@@ -175,11 +175,14 @@ export function retargetClipTo(targetRoot, sourceRoot, clip, { inPlace = true, n
   const sRestRel = new Map();
   for ( const s of sBones ) sRestRel.set(s, relQuat(s, sRootInv));
 
-  // Alinhamento de direção (pose em T x pose em A). Ossos de ponta herdam o do pai.
+  // Alinhamento de direção (pose em T x pose em A), só em braços e pernas. Coluna, pescoço e cabeça
+  // mantêm a postura do próprio personagem: alinhá-los à da animação entortava o tronco (corcunda).
+  const LIMB = /^(shoulder|upperarm|forearm|hand|upleg|leg|foot|toe)_/;
+  const limbBones = new Set([...humanoidRoles(tBones)].filter(([role]) => LIMB.test(role)).map(([, b]) => b));
   for ( const t of tBones ) {
     const s = srcOf.get(t);
     let q = null;
-    if ( s ) {
+    if ( s && limbBones.has(t) ) {
       // Também no modo "nomes": o mesmo rig pode estar em pose de repouso diferente (T x A).
       const dt = restDirection(t, targetRoot, tJoints), ds = restDirection(s, sourceRoot, sJoints);
       if ( dt && ds ) q = new THREE.Quaternion().setFromUnitVectors(dt, ds);
